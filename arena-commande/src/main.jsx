@@ -4,6 +4,8 @@ import { doc, getDoc, setDoc, onSnapshot, collection, runTransaction, serverTime
 import { db, utilisateur } from "./firebase.js";
 import { fcfa, faireLigne, prixUnitaire, estBoisson, prixSimple, aChoixPain, painsDuMenu, aChoixJus, jusDuMenu, nbAccomps, accompsDuMenu, supPain } from "./shared/prix.js";
 import { boissonsParFamille, iconeBoisson } from "./shared/boissons.js";
+import { photoDe } from "./shared/photos.js";
+import { parRubrique } from "./shared/rubriques.js";
 import { prochainsCreneaux, hhmm, compteurId } from "./shared/creneaux.js";
 import { passerCommande, nettoyerTelephone, telephoneValide } from "./shared/commander.js";
 import { PROFILS, CLUB_DEPART, inscrireClub, vcard, telecharger } from "./shared/club.js";
@@ -80,18 +82,21 @@ function Entete({ nbCommandes }) {
 }
 
 function Photo({ article, grande }) {
-  if (article.photo) return <img class={grande ? "photo grande" : "photo"} src={article.photo} alt="" loading="lazy" />;
+  const src = photoDe(article);
+  if (src) return <img class={grande ? "photo grande" : "photo"} src={src} alt="" loading="lazy" />;
   return <div class={grande ? "photo grande ph" : "photo ph"} aria-hidden="true">{estBoisson(article) ? iconeBoisson(article) : article.emoji || "🍽️"}</div>;
 }
 
 // ─── Page menu ───
 function PageMenu({ menu, panier, setPanier, ouvert, livraison }) {
-  const [cat, setCat] = useState(menu.categories[0]?.id);
   const [choisi, setChoisi] = useState(null);
   // Page « livraison » : seulement ce qui peut être livré
   const cats = livraison ? categoriesLivrables(menu, livraison) : null;
   const articles = menu.articles.filter((a) => a.dispo !== false && !a.caisseSeulement && (!cats || cats.has(a.categorie)));
   const zones = livraison ? zonesOuvertes(livraison) : [];
+  const groupes = parRubrique(menu.categories.filter((c) => articles.some((a) => a.categorie === c.id)));
+  const [rubChoisie, setRub] = useState(null);
+  const rub = groupes.some((g) => g.rubrique.id === rubChoisie) ? rubChoisie : groupes[0]?.rubrique.id;
   return (
     <main>
       {livraison && <div class="bandeau-livraison">
@@ -100,37 +105,41 @@ function PageMenu({ menu, panier, setPanier, ouvert, livraison }) {
       </div>}
       {!ouvert && <div class="bandeau">Les commandes sont fermées pour le moment. Tu peux regarder le menu.</div>}
       <nav class="cats">
-        {menu.categories.filter((c) => articles.some((a) => a.categorie === c.id)).map((c) => (
-          <a key={c.id} href={"#cat-" + c.id} class={cat === c.id ? "on" : ""}
-             onClick={(e) => { e.preventDefault(); setCat(c.id); document.getElementById("cat-" + c.id)?.scrollIntoView({ behavior: "smooth" }); }}>
-            {c.emoji} {c.nom}
+        {groupes.map(({ rubrique: r }) => (
+          <a key={r.id} href={"#rub-" + r.id} class={rub === r.id ? "on" : ""}
+             onClick={(e) => { e.preventDefault(); setRub(r.id); document.getElementById("rub-" + r.id)?.scrollIntoView({ behavior: "smooth" }); }}>
+            {r.emoji} {r.nom}
           </a>
         ))}
       </nav>
-      {menu.categories.map((c) => {
-        const liste = c.id === "boissons" ? boissonsParFamille(articles.filter((a) => a.categorie === c.id)).flatMap((g) => g.articles) : articles.filter((a) => a.categorie === c.id);
-        if (!liste.length) return null;
-        return (
-          <section key={c.id} id={"cat-" + c.id} class="section">
-            <h2>{c.emoji} {c.nom}</h2>
-            {liste.some((a) => !prixSimple(a)) && <p class="formule-info"><span class="tag-formule">🥤 FORMULE</span> = sandwich + boisson (café Touba ou thé inclus). Sandwich seul : {menu.options.remiseSansBoisson} F de moins.</p>}
-            {liste.map((a) => (
-              <button key={a.id} class="carte" onClick={() => setChoisi(a)}>
-                <Photo article={a} />
-                <div class="infos">
-                  <div class="titre">{a.nom}</div>
-                  {a.nomWolof && <div class="wolof">{a.nomWolof}</div>}
-                  {a.description && <div class="desc">{a.description}</div>}
-                  <div class="prix">
-                    {prixSimple(a) ? fcfa(a.prix) : <><span class="tag-formule">🥤 FORMULE</span> {fcfa(a.prixFormule)} <span>· seul {fcfa(a.prixFormule - menu.options.remiseSansBoisson)}</span></>}
+      {groupes.map(({ rubrique: r, categories }) => (
+        <section key={r.id} id={"rub-" + r.id} class="section">
+          <h2 class="rubrique">{r.emoji} {r.nom}</h2>
+          {categories.flatMap((c) => c.id === "boissons"
+            ? boissonsParFamille(articles.filter((a) => a.categorie === c.id)).map((g) => ({ id: "f_" + g.famille.id, titre: `${g.famille.icone} ${g.famille.nom}`, liste: g.articles }))
+            : [{ id: c.id, titre: `${c.emoji} ${c.nom}`, liste: articles.filter((a) => a.categorie === c.id) }]
+          ).filter((g) => g.liste.length).map((g) => (
+            <div key={g.id} class="sous-rubrique">
+              <h3>{g.titre}</h3>
+              {g.liste.some((a) => !prixSimple(a)) && <p class="formule-info"><span class="tag-formule">🥤 FORMULE</span> = sandwich + boisson (café Touba ou thé inclus). Sandwich seul : {menu.options.remiseSansBoisson} F de moins.</p>}
+              {g.liste.map((a) => (
+                <button key={a.id} class="carte" onClick={() => setChoisi(a)}>
+                  <Photo article={a} />
+                  <div class="infos">
+                    <div class="titre">{a.nom}</div>
+                    {a.nomWolof && <div class="wolof">{a.nomWolof}</div>}
+                    {a.description && <div class="desc">{a.description}</div>}
+                    <div class="prix">
+                      {prixSimple(a) ? fcfa(a.prix) : <><span class="tag-formule">🥤 FORMULE</span> {fcfa(a.prixFormule)} <span>· seul {fcfa(a.prixFormule - menu.options.remiseSansBoisson)}</span></>}
+                    </div>
                   </div>
-                </div>
-                <span class="plus" aria-hidden="true">+</span>
-              </button>
-            ))}
-          </section>
-        );
-      })}
+                  <span class="plus" aria-hidden="true">+</span>
+                </button>
+              ))}
+            </div>
+          ))}
+        </section>
+      ))}
       {choisi && <FicheArticle menu={menu} article={choisi} fermer={() => setChoisi(null)}
         ajouter={(ligne) => { setPanier([...panier, ligne]); setChoisi(null); }} />}
     </main>
@@ -332,6 +341,7 @@ function PagePanier({ menu, config, livraisonCfg, paiementCfg, panier, setPanier
       <h2>Ton panier</h2>
       {panier.map((l, i) => (
         <div class="ligne" key={i}>
+          {photoDe({ id: l.articleId }) && <img class="mini" src={photoDe({ id: l.articleId })} alt="" />}
           <div class="nomligne">{l.nom}</div>
           <div class="qte petit">
             <button onClick={() => changerQte(i, -1)} aria-label="Moins">−</button>
