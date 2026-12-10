@@ -6,7 +6,7 @@
 import { collection, query, where, orderBy, onSnapshot, doc, getDoc, runTransaction, updateDoc, serverTimestamp, Timestamp } from "firebase/firestore";
 import { db, surConnexion, firebaseConfigure } from "./firebaseCaisse.js";
 import { hhmm } from "../../arena-commande/src/shared/creneaux.js";
-import { CARTE_BOISSONS, CATEGORIES_CREPES, CARTE_CREPES, SANDWICHS_AJOUTES, CATEGORIES_POULET, CARTE_POULET, ACCOMPAGNEMENTS, CATEGORIE_PETIT_DEJ, CARTE_PETIT_DEJ, CATEGORIES_FAST_FOOD, CARTE_FAST_FOOD, BOISSONS_RETIREES } from "../../arena-commande/src/shared/menuDepart.js";
+import { CARTE_BOISSONS, CATEGORIES_CREPES, CARTE_CREPES, SANDWICHS_AJOUTES, CATEGORIES_POULET, CARTE_POULET, ACCOMPAGNEMENTS, CATEGORIE_PETIT_DEJ, CARTE_PETIT_DEJ, CATEGORIES_FAST_FOOD, CARTE_FAST_FOOD, BOISSONS_RETIREES, CARTES_DECEMBRE, NESCAFES } from "../../arena-commande/src/shared/menuDepart.js";
 
 export const PRINT_BRIDGE_URL = (import.meta.env.VITE_PRINT_BRIDGE_URL || "http://localhost:3001").replace(/\/+$/, "");
 const CLE_AUTO = "gg3-web-autoprint";
@@ -295,7 +295,7 @@ function insererArticle(articles, art, apresId) {
 }
 export function migrerMenu(m) {
   const v = (m && m.version) || 1;
-  if (!m || v >= 14) return null;
+  if (!m || v >= 15) return null;
   const n = JSON.parse(JSON.stringify(m));
   n.options = n.options || {};
   n.articles = n.articles || [];
@@ -434,7 +434,16 @@ export function migrerMenu(m) {
       insererArticle(n.articles, { ...a, nomWolof: "", photo: "", dispo: true }, apres);
     });
   }
-  n.version = 14;
+  // v15 (cartes A3 avec photos de décembre 2026) : descriptions, galettes, pain local, Nescafé.
+  if (v < 15) {
+    n.articles.forEach((a) => { if (CARTES_DECEMBRE[a.id]) Object.assign(a, CARTES_DECEMBRE[a.id]); });
+    let apres = "b_cafe_lait";
+    NESCAFES.forEach((b) => {
+      if (!n.articles.some((x) => x.id === b.id)) insererArticle(n.articles, { ...b, categorie: "boissons", nomWolof: "", photo: "", dispo: true }, apres);
+      apres = b.id;
+    });
+  }
+  n.version = 15;
   return n;
 }
 async function mettreAJourMenu() {

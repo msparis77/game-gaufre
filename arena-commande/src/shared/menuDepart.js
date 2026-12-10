@@ -147,8 +147,52 @@ export const CARTE_FAST_FOOD = [
   { id: "ff_local_viande_hachee", categorie: "ff_pain_local", nom: "Local viande hachée", description: "En pain local", prix: 1500, emoji: "🥖" },
 ];
 
+// v15 (cartes A3 avec photos de décembre 2026) : noms, descriptions et prix comme sur les cartes.
+// `dispo: false` = retiré de la carte (gardé « non dispo », on peut le remettre dans Menu & prix).
+// Le plat du jour n'est pas touché (sa description est écrite chaque jour dans la caisse).
+export const CARTES_DECEMBRE = {
+  pd_thon: { description: "Demi-baguette garnie de thon émietté, oignons" },
+  pd_dambe: { description: "Demi-baguette garnie de dambé (haricots/niébé en sauce)" },
+  pd_oeuf_mayo: { description: "Demi-baguette œuf dur tranché + mayonnaise" },
+  pd_corned_beef: { description: "Demi-baguette corned beef" },
+  pd_viande_hachee: { description: "Demi-baguette viande hachée en sauce" },
+  pd_petit_pois_viande: { description: "Demi-baguette petits pois et viande en sauce" },
+  c_crepe_sucre: { description: "Crêpe pliée saupoudrée de sucre" },
+  c_crepe_nutella: { description: "Crêpe pliée nappée de Nutella" },
+  c_crepe_nutella_chantilly: { description: "Crêpe Nutella + chantilly" },
+  c_crepe_nutella_banane: { description: "Crêpe Nutella + rondelles de banane" },
+  c_crepe_nutella_banane_chantilly: { description: "Crêpe Nutella banane + chantilly" },
+  c_crepe_lait_concentre: { description: "Crêpe arrosée de lait concentré sucré" },
+  c_gaufre_sucre: { description: "Gaufre au sucre glace" },
+  c_gaufre_nutella: { description: "Gaufre nappée de Nutella" },
+  c_gaufre_nutella_chantilly: { description: "Gaufre Nutella + chantilly" },
+  c_gaufre_nutella_banane: { description: "Gaufre Nutella + banane" },
+  c_gaufre_nutella_banane_chantilly: { description: "Gaufre Nutella banane chantilly" },
+  c_beignets_nutella: { description: "Petits beignets ronds (bubble) avec Nutella" },
+  ff_tacos_poulet: { description: "Tacos (galette pliée grillée) coupé en deux, poulet, frites, fromage fondu" },
+  ff_tacos_viande_hachee: { description: "Tacos coupé, viande hachée, frites, fromage fondu" },
+  ff_tacos_norvegien: { description: "Tacos coupé, poulet + viande, frites, fromage" },
+  ff_galette_poulet: { nom: "Galette poulet pommes de terre œuf fromage", description: "Poulet, pommes de terre, œuf, fromage", prix: 2000 },
+  ff_galette_jambon_oeuf: { nom: "Galette jambon pommes de terre œuf fromage", description: "Jambon, pommes de terre, œuf, fromage", prix: 2500 },
+  ff_galette_viande_oeuf: { nom: "Galette viande hachée œuf pommes de terre fromage", description: "Viande hachée, œuf, pommes de terre, fromage", prix: 3000 },
+  ff_burger_1_steak: { description: "Hamburger 1 steak, salade, tomate, fromage" },
+  ff_burger_2_steaks: { description: "Gros hamburger double steak, fromage qui coule" },
+  ff_sandwich_poulet: { description: "Baguette garnie poulet, crudités, sauce" },
+  ff_sandwich_viande: { description: "Baguette garnie viande, oignons, sauce" },
+  ff_fataya_complet: { description: "Fatayas (chaussons frits) avec sauce tomate oignon" },
+  ff_local_poulet: { nom: "Local", description: "Pain local (pain rond brioché) garni", prix: 1000 },
+  ff_local_viande_hachee: { dispo: false },
+};
+// Nescafé (carte Boissons de décembre 2026), rangé après le café au lait.
+export const NESCAFES = [
+  { id: "b_nescafe_petit", famille: "cafes", nom: "Nescafé", description: "Petit format", prix: 100, emoji: "☕" },
+  { id: "b_nescafe_moyen", famille: "cafes", nom: "Nescafé moyen", description: "Format moyen", prix: 200, emoji: "☕" },
+  { id: "b_nescafe_grand", famille: "cafes", nom: "Nescafé grand", description: "Grand format", prix: 400, emoji: "☕" },
+];
+const avecCartesDecembre = (a) => ({ ...a, ...(CARTES_DECEMBRE[a.id] || {}) });
+
 export const MENU_DEPART = {
-  version: 14,
+  version: 15,
   horaires: { debut: "07:00", fin: "10:30" },
   categories: [
     CATEGORIE_PETIT_DEJ,
@@ -199,8 +243,8 @@ export const MENU_DEPART = {
     ...CARTE_CREPES.map((c) => ({ ...c, nomWolof: "", photo: "", dispo: true })),
     ...CARTE_POULET.map((p) => ({ ...p, nomWolof: "", photo: "", dispo: true })),
     ...CARTE_FAST_FOOD.map((a) => ({ ...a, nomWolof: "", photo: "", dispo: true })),
-    ...CARTE_BOISSONS.map((b) => ({ ...b, categorie: "boissons", nomWolof: "", photo: "", dispo: !BOISSONS_RETIREES.includes(b.id) })),
-  ],
+    ...CARTE_BOISSONS.flatMap((b) => [b, ...(b.id === "b_cafe_lait" ? NESCAFES : [])]).map((b) => ({ ...b, categorie: "boissons", nomWolof: "", photo: "", dispo: !BOISSONS_RETIREES.includes(b.id) })),
+  ].map((a) => avecCartesDecembre({ dispo: true, ...a })),
 };
 
 // Créneaux de retrait de départ (config/creneaux). `minutes` = heure du

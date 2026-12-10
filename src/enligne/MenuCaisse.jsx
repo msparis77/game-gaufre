@@ -2,7 +2,15 @@ import React, { useState } from "react";
 import { estBoisson, prixSimple, prixUnitaire, nomLigne, fcfa, aChoixPain, painsDuMenu, aChoixJus, jusDuMenu, nbAccomps, accompsDuMenu, supPain } from "../../arena-commande/src/shared/prix.js";
 import { boissonsParFamille, iconeBoisson } from "../../arena-commande/src/shared/boissons.js";
 
+import { photoDe } from "../../arena-commande/src/shared/photos.js";
 import { useMenuSite } from "./menuSite.js";
+
+// Photo du produit en haut du bouton (ou son emoji s'il n'a pas encore de photo).
+function Vignette({ a, icone }) {
+  const src = photoDe(a);
+  if (src) return <img src={src} alt="" loading="lazy" style={{ display: "block", width: "100%", height: 64, objectFit: "contain", background: "#fff8ec", borderRadius: 8 }} />;
+  return <div style={{ height: 64, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 30 }}>{icone}</div>;
+}
 export { useMenuSite }; // gardé pour CoutRevient.jsx
 
 // Ligne de panier : même id pour les mêmes choix, pour que la quantité s'additionne.
@@ -16,7 +24,7 @@ export default function MenuCaisse({ vue, S, Btn, ajouter }) {
   const [choix, setChoix] = useState(null); // { article, formule, boissonId, fromage, sauce }
   const dispo = (menu.articles || []).filter((a) => a.dispo !== false);
   const o = menu.options || {};
-  const tuile = { background: S.card2, border: `1px solid ${S.border}`, borderRadius: 12, padding: "12px 6px", cursor: "pointer", color: S.text, textAlign: "center", width: "100%" };
+  const tuile = { background: S.card2, border: `1px solid ${S.border}`, borderRadius: 12, padding: 6, cursor: "pointer", color: S.text, textAlign: "center", width: "100%" };
   const grille = { display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 8, marginBottom: 12 };
   const puce = (on) => ({ background: on ? S.gold : S.card3, color: on ? S.bg : S.text, border: `1px solid ${on ? S.gold : S.border}`, borderRadius: 10, padding: "10px 8px", cursor: "pointer", fontSize: 13, fontWeight: 700 });
 
@@ -25,7 +33,7 @@ export default function MenuCaisse({ vue, S, Btn, ajouter }) {
       <div style={{ fontSize: 12, fontWeight: 700, color: S.muted, letterSpacing: 1, margin: "4px 0 8px" }}>{famille.icone} {famille.nom.toUpperCase()}</div>
       <div style={grille}>{articles.map((a) => (
         <button key={a.id} style={tuile} onClick={() => ajouter({ ...ligne(menu, a, {}), emoji: iconeBoisson(a) })}>
-          <div style={{ fontSize: 26 }}>{iconeBoisson(a)}</div>
+          <Vignette a={a} icone={iconeBoisson(a)} />
           <div style={{ fontSize: 12, fontWeight: 600, margin: "4px 0 2px", lineHeight: 1.2 }}>{a.nom}</div>
           <div style={{ fontSize: 14, fontWeight: 800, color: S.gold }}>{fcfa(a.prix)}</div>
         </button>))}</div>
@@ -64,7 +72,7 @@ export default function MenuCaisse({ vue, S, Btn, ajouter }) {
         <div style={{ fontSize: 12, fontWeight: 700, color: S.muted, letterSpacing: 1, margin: "4px 0 8px" }}>{cat.emoji} {cat.nom.toUpperCase()}</div>
         <div style={grille}>{liste.map((a) => (
           <button key={a.id} style={tuile} onClick={() => nbAccomps(a) ? setChoix({ article: a, accomps: Array(nbAccomps(a)).fill("") }) : ajouter(ligne(menu, a, {}))}>
-            <div style={{ fontSize: 26 }}>{a.emoji || "🍗"}</div>
+            <Vignette a={a} icone={a.emoji || "🍗"} />
             <div style={{ fontSize: 12, fontWeight: 600, margin: "4px 0 2px", lineHeight: 1.2 }}>{a.nom}</div>
             <div style={{ fontSize: 14, fontWeight: 800, color: S.gold }}>{fcfa(a.prix)}</div>
           </button>))}</div>
@@ -95,7 +103,7 @@ export default function MenuCaisse({ vue, S, Btn, ajouter }) {
         <div style={{ fontSize: 12, fontWeight: 700, color: S.muted, letterSpacing: 1, margin: "4px 0 8px" }}>{cat.emoji} {cat.nom.toUpperCase()}</div>
         <div style={grille}>{liste.map((a) => (
           <button key={a.id} style={tuile} onClick={() => aChoixJus(a) ? setChoix({ article: a }) : ajouter(ligne(menu, a, {}))}>
-            <div style={{ fontSize: 26 }}>{a.emoji || "🧇"}</div>
+            <Vignette a={a} icone={a.emoji || "🧇"} />
             <div style={{ fontSize: 12, fontWeight: 600, margin: "4px 0 2px", lineHeight: 1.2 }}>{a.nom}</div>
             <div style={{ fontSize: 14, fontWeight: 800, color: S.gold }}>{fcfa(a.prix)}</div>
           </button>))}</div>
@@ -119,7 +127,7 @@ export default function MenuCaisse({ vue, S, Btn, ajouter }) {
         <div style={{ fontSize: 12, fontWeight: 700, color: S.muted, letterSpacing: 1, margin: "4px 0 8px" }}>{cat.emoji} {cat.nom.toUpperCase()}</div>
         <div style={grille}>{liste.map((a) => (
           <button key={a.id} style={tuile} onClick={() => ajouter(ligne(menu, a, {}))}>
-            <div style={{ fontSize: 26 }}>{a.emoji || "🥖"}</div>
+            <Vignette a={a} icone={a.emoji || "🥖"} />
             <div style={{ fontSize: 12, fontWeight: 600, margin: "4px 0 2px", lineHeight: 1.2 }}>{a.nom}</div>
             <div style={{ fontSize: 14, fontWeight: 800, color: S.gold }}>{fcfa(a.prix)}</div>
           </button>))}</div>
@@ -133,7 +141,7 @@ export default function MenuCaisse({ vue, S, Btn, ajouter }) {
         <div style={grille}>{liste.map((a) => (
           <button key={a.id} style={{ ...tuile, border: `1px solid ${art && art.id === a.id ? S.gold : S.border}` }}
             onClick={() => setChoix({ article: a, formule: true, boissonId: (o.boissonsFormule || [])[0]?.id || "", fromage: false, sauce: "", pain: "" })}>
-            <div style={{ fontSize: 26 }}>{a.emoji}</div>
+            <Vignette a={a} icone={a.emoji} />
             <div style={{ fontSize: 12, fontWeight: 600, margin: "4px 0 2px", lineHeight: 1.2 }}>{a.nom.replace(/^Sandwich /, "")}</div>
             <div style={{ display: "inline-block", background: S.gold, color: S.bg, fontSize: 10, fontWeight: 900, borderRadius: 5, padding: "1px 6px", margin: "2px 0" }}>🥤 FORMULE</div>
             <div style={{ fontSize: 13, fontWeight: 800, color: S.gold }}>{fcfa(a.prixFormule)}</div>
