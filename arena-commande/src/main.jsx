@@ -123,7 +123,7 @@ function PageMenu({ menu, panier, setPanier, ouvert, livraison }) {
               <h3>{g.titre}</h3>
               {g.liste.some((a) => !prixSimple(a)) && <p class="formule-info"><span class="tag-formule">🥤 FORMULE</span> = sandwich + boisson (café Touba ou thé inclus). Sandwich seul : {menu.options.remiseSansBoisson} F de moins.</p>}
               {g.liste.map((a) => (
-                <button key={a.id} class="carte" onClick={() => setChoisi(a)}>
+                <button key={a.id} class={a.indispo ? "carte off" : "carte"} disabled={!!a.indispo} onClick={() => !a.indispo && setChoisi(a)}>
                   <Photo article={a} />
                   <div class="infos">
                     <div class="titre">{a.nom}</div>
@@ -133,7 +133,7 @@ function PageMenu({ menu, panier, setPanier, ouvert, livraison }) {
                       {prixSimple(a) ? fcfa(a.prix) : <><span class="tag-formule">🥤 FORMULE</span> {fcfa(a.prixFormule)} <span>· seul {fcfa(a.prixFormule - menu.options.remiseSansBoisson)}</span></>}
                     </div>
                   </div>
-                  <span class="plus" aria-hidden="true">+</span>
+                  {a.indispo ? <span class="indispo">Indisponible</span> : <span class="plus" aria-hidden="true">+</span>}
                 </button>
               ))}
             </div>
@@ -305,6 +305,8 @@ function PagePanier({ menu, config, livraisonCfg, paiementCfg, panier, setPanier
   const zone = livrer ? zones.find((z) => z.id === zoneId) : null;
   const frais = zone ? zone.frais : 0;
   const minimum = livraisonCfg?.minimum || 0;
+  const plusDispo = (l) => { const a = menu.articles.find((x) => x.id === l.articleId); return !!a && (a.indispo || a.dispo === false); };
+  const indispos = panier.filter(plusDispo);
   const changerQte = (i, d) => setPanier(panier.map((l, j) => (j === i ? { ...l, qte: l.qte + d } : l)).filter((l) => l.qte > 0));
 
   if (!panier.length)
@@ -312,6 +314,7 @@ function PagePanier({ menu, config, livraisonCfg, paiementCfg, panier, setPanier
 
   const valider = async () => {
     setErreur("");
+    if (indispos.length) return setErreur(`Plus disponible pour le moment : ${indispos.map((l) => l.nom).join(", ")}. Retire-le du panier (touche −).`);
     if (!prenom.trim()) return setErreur("Écris ton prénom.");
     if (!telephoneValide(telNet)) return setErreur("Numéro de téléphone invalide (ex. 77 123 45 67).");
     if (livrer && !zone) return setErreur("Choisis ta zone de livraison.");
@@ -342,7 +345,7 @@ function PagePanier({ menu, config, livraisonCfg, paiementCfg, panier, setPanier
       {panier.map((l, i) => (
         <div class="ligne" key={i}>
           {photoDe({ id: l.articleId }) && <img class="mini" src={photoDe({ id: l.articleId })} alt="" />}
-          <div class="nomligne">{l.nom}</div>
+          <div class="nomligne">{l.nom}{plusDispo(l) && <span class="indispo petit">Indisponible</span>}</div>
           <div class="qte petit">
             <button onClick={() => changerQte(i, -1)} aria-label="Moins">−</button>
             <b>{l.qte}</b>
