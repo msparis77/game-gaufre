@@ -6,6 +6,7 @@ import { verifierCommande, fcfa, prixSimple } from "../../arena-commande/src/sha
 import { hhmm, versMinutes } from "../../arena-commande/src/shared/creneaux.js";
 import { nettoyerTelephone, telephoneValide } from "../../arena-commande/src/shared/commander.js";
 import Club from "./Club.jsx";
+import { photoDe } from "../../arena-commande/src/shared/photos.js";
 import { MENU_DEPART, CRENEAUX_DEPART, LIVRAISON_DEPART, PAIEMENT_DEPART } from "../../arena-commande/src/shared/menuDepart.js";
 import { MOYENS, moyenCommande, estMobile, estPaye, formatNumero } from "../../arena-commande/src/shared/paiement.js";
 
@@ -74,11 +75,12 @@ export default function CommandesEnLigne({ S, Btn, Inp, Card, Sub, requirePatron
   return (
     <div style={{ padding: 14 }}>
       <div style={{ display: "flex", gap: 4, marginBottom: 12, flexWrap: "wrap" }}>
-        {[["commandes", "📋 Commandes"], ["menu", "🍽️ Menu & prix"], ["creneaux", "🕐 Créneaux"], ["livraison", "🛵 Livraison"], ["paiement", "💳 Wave / Orange"], ["club", "📣 Club"]].map(([id, l]) => (
-          <button key={id} style={Sub(vue === id)} onClick={() => (id === "commandes" ? setVue(id) : requirePatron(() => setVue(id)))}>{l}</button>
+        {[["commandes", "📋 Commandes"], ["dispo", "🚦 Disponible ?"], ["menu", "🍽️ Menu & prix"], ["creneaux", "🕐 Créneaux"], ["livraison", "🛵 Livraison"], ["paiement", "💳 Wave / Orange"], ["club", "📣 Club"]].map(([id, l]) => (
+          <button key={id} style={Sub(vue === id)} onClick={() => (id === "commandes" || id === "dispo" ? setVue(id) : requirePatron(() => setVue(id)))}>{l}</button>
         ))}
       </div>
       {vue === "commandes" && <ListeCommandes {...{ S, Btn, Card, veille, menu, creneaux, livreurs, showToast, enregistrerVente }} />}
+      {vue === "dispo" && <Disponibilites {...{ S, Btn, Card, menu, showToast }} />}
       {vue === "menu" && <EditeurMenu {...{ S, Btn, Inp, Card, menu, showToast }} />}
       {vue === "creneaux" && <EditeurCreneaux {...{ S, Btn, Inp, Card, creneaux, showToast }} />}
       {vue === "livraison" && <EditeurLivraison {...{ S, Btn, Inp, Card, livraison, livreurs, showToast }} />}
@@ -244,6 +246,68 @@ function lienWhatsApp(c) {
   return `https://wa.me/221${c.telephone}?text=${encodeURIComponent(texte)}`;
 }
 
+// ─────────────── Disponible / indisponible (un seul appui, enregistré tout de suite) ───────────────
+// `indispo: true` = épuisé pour le moment : l'article reste sur le site mais grisé « Indisponible »,
+// on ne peut pas l'ajouter au panier. (`dispo: false` = retiré de la carte, réglé dans Menu & prix.)
+function Disponibilites({ S, Btn, Card, menu, showToast }) {
+  const [occupe, setOccupe] = useState(null);
+  const [filtre, setFiltre] = useState("");
+  if (menu === undefined) return <div style={{ color: S.muted }}>Chargement…</div>;
+  if (!menu) return <div style={{ color: S.muted }}>Le menu en ligne n'est pas encore créé (onglet Menu & prix).</div>;
+  const surLeSite = menu.articles.filter((a) => a.dispo !== false && !a.caisseSeulement);
+  const indispos = surLeSite.filter((a) => a.indispo);
+
+  const changer = async (ids, indispo) => {
+    setOccupe(ids.length > 1 ? "tout" : ids[0]);
+    try {
+      await runTransaction(db, async (tx) => {
+        const ref = doc(db, "config/menu");
+        const s = await tx.get(ref);
+        if (!s.exists()) throw new Error("menu introuvable");
+        const articles = s.data().articles.map((a) => {
+          if (!ids.includes(a.id)) return a;
+          const { indispo: _, ...reste } = a;
+          return indispo ? { ...reste, indispo: true } : reste;
+        });
+        tx.update(ref, { articles, majAt: serverTimestamp() });
+      });
+      const a = menu.articles.find((x) => x.id === ids[0]);
+      showToast(ids.length > 1 ? "✓ Tout est de nouveau disponible sur le site" : indispo ? `⛔ ${a.nom} : INDISPONIBLE sur le site` : `✓ ${a.nom} : disponible sur le site`, indispo ? S.orange : undefined);
+    } catch (e) { showToast("❌ " + (e.code || e.message), S.red); }
+    setOccupe(null);
+  };
+
+  const cherche = filtre.trim().toLowerCase();
+  return <>
+    <div style={{ fontSize: 12, color: S.muted, marginBottom: 10, lineHeight: 1.6 }}>Touchez un produit pour le passer <b style={{ color: S.red }}>indisponible</b> ou <b style={{ color: S.green }}>disponible</b>. C'est enregistré tout de suite : sur le site, il apparaît grisé et les élèves ne peuvent plus le commander.</div>
+    {indispos.length > 0 && <div style={{ ...Card(S.orange), display: "flex", alignItems: "center", gap: 8 }}>
+      <div style={{ flex: 1, fontSize: 13 }}><b style={{ color: S.orange }}>⛔ {indispos.length} indisponible{indispos.length > 1 ? "s" : ""}</b><div style={{ fontSize: 11, color: S.muted }}>{indispos.map((a) => a.nom).join(", ")}</div></div>
+      <button disabled={!!occupe} onClick={() => window.confirm("Remettre tous les produits disponibles sur le site ?") && changer(indispos.map((a) => a.id), false)} style={{ ...Btn(S.green, S.bg), fontSize: 12 }}>{occupe === "tout" ? "…" : "Tout remettre"}</button>
+    </div>}
+    <input value={filtre} onChange={(e) => setFiltre(e.target.value)} placeholder="🔎 Chercher un produit" style={{ width: "100%", boxSizing: "border-box", padding: 10, borderRadius: 10, border: `1px solid ${S.border}`, background: S.card2 || S.card, color: S.text, marginBottom: 10, fontSize: 14 }} />
+    {menu.categories.map((cat) => {
+      const liste = surLeSite.filter((a) => a.categorie === cat.id && (!cherche || a.nom.toLowerCase().includes(cherche)));
+      if (!liste.length) return null;
+      return <div key={cat.id} style={Card()}>
+        <div style={{ fontWeight: 800, color: S.gold, marginBottom: 6 }}>{cat.emoji} {cat.nom}</div>
+        {liste.map((a) => {
+          const off = !!a.indispo;
+          const photo = photoDe(a);
+          return <button key={a.id} disabled={occupe === a.id} onClick={() => changer([a.id], !off)}
+            style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", background: "transparent", border: "none", borderTop: `1px solid ${S.border}`, padding: "8px 0", color: S.text, cursor: "pointer" }}>
+            {photo ? <img src={photo} alt="" style={{ width: 44, height: 34, objectFit: "contain", borderRadius: 6, background: "#fff8ec", opacity: off ? 0.35 : 1, filter: off ? "grayscale(1)" : "none" }} />
+              : <span style={{ width: 44, textAlign: "center", fontSize: 22, opacity: off ? 0.35 : 1 }}>{a.emoji || "🍽️"}</span>}
+            <span style={{ flex: 1, fontSize: 14, fontWeight: 600, color: off ? "#8a8a8a" : S.text, textDecoration: off ? "line-through" : "none" }}>{a.nom}</span>
+            <span style={{ flex: "none", minWidth: 118, textAlign: "center", padding: "8px 10px", borderRadius: 10, fontWeight: 800, fontSize: 12, background: off ? S.red : S.green, color: S.bg }}>
+              {occupe === a.id ? "…" : off ? "⛔ Indisponible" : "✓ Disponible"}
+            </span>
+          </button>;
+        })}
+      </div>;
+    })}
+  </>;
+}
+
 // ─────────────── Éditeur du menu ───────────────
 const nouvelId = (p) => p + "_" + Date.now().toString(36);
 
@@ -260,11 +324,19 @@ function EditeurMenu({ S, Btn, Inp, Card, menu, showToast }) {
   const maj = (f) => { const n = JSON.parse(JSON.stringify(m)); f(n); setBrouillon(n); };
   const majArticle = (id, champ, val) => maj((n) => { const a = n.articles.find((x) => x.id === id); a[champ] = val; });
   const nombre = (v) => Math.max(0, Math.round(Number(v) || 0));
-  const modifie = JSON.stringify(m) !== JSON.stringify(menu);
+  // « Indisponible » se règle dans l'onglet 🚦 (enregistré tout de suite) : on garde toujours la valeur en direct.
+  const sansIndispo = (x) => JSON.stringify({ ...x, articles: (x.articles || []).map(({ indispo, ...a }) => a) });
+  const modifie = sansIndispo(m) !== sansIndispo(menu);
 
   const enregistrer = async () => {
     setSauve(true);
-    try { await setDoc(doc(db, "config/menu"), { ...m, majAt: serverTimestamp() }); showToast("✓ Menu enregistré, visible tout de suite sur le site"); }
+    try {
+      await runTransaction(db, async (tx) => {
+        const ref = doc(db, "config/menu");
+        const s = await tx.get(ref);
+        const enDirect = new Set(s.exists() ? (s.data().articles || []).filter((a) => a.indispo).map((a) => a.id) : []);
+        tx.set(ref, { ...m, articles: m.articles.map(({ indispo, ...a }) => (enDirect.has(a.id) ? { ...a, indispo: true } : a)), majAt: serverTimestamp() });
+      }); showToast("✓ Menu enregistré, visible tout de suite sur le site"); }
     catch (e) { showToast("❌ " + (e.code || e.message), S.red); }
     setSauve(false);
   };

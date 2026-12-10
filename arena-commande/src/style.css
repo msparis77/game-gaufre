@@ -136,3 +136,8 @@ h2{font-size:20px;font-weight:900;color:var(--vert);margin:20px 0 8px}
 .bandeau-livraison{display:flex;flex-direction:column;gap:2px;background:var(--jaune);color:var(--vert-f);border-radius:14px;padding:12px 14px;margin:12px 0 4px}
 .bandeau-livraison b{font-size:18px}
 .bandeau-livraison span{font-size:14px;font-weight:600}
+/* Produit épuisé (réglé dans la caisse, onglet 🚦) */
+.carte.off{opacity:.55;cursor:default}
+.carte.off .photo{filter:grayscale(1)}
+.indispo{flex:none;background:#b3261e;color:#fff;font-size:12px;font-weight:800;border-radius:999px;padding:6px 10px;white-space:nowrap}
+.indispo.petit{display:inline-block;margin-left:6px;font-size:10px;padding:2px 7px;vertical-align:middle}

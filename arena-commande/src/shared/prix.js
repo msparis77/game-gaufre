@@ -11,7 +11,7 @@ export const aChoixPain = (menu, a) => !!a && !prixSimple(a) && !a.sansChoixPain
 
 // Formules crêpe/gaufre : jus local au choix (les jus locaux disponibles du menu)
 export const aChoixJus = (a) => !!a && !!a.choixJus;
-export const jusDuMenu = (menu) => ((menu && menu.articles) || []).filter((a) => a.famille === "jus_locaux" && a.dispo !== false).map((a) => a.nom);
+export const jusDuMenu = (menu) => ((menu && menu.articles) || []).filter((a) => a.famille === "jus_locaux" && a.dispo !== false && !a.indispo).map((a) => a.nom);
 
 // Formules poulet : `accompagnements` = nombre d'accompagnements à choisir (options.accompagnements)
 export const nbAccomps = (a) => (a && a.accompagnements) || 0;

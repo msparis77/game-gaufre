@@ -6,7 +6,13 @@ import { photoDe } from "../../arena-commande/src/shared/photos.js";
 import { useMenuSite } from "./menuSite.js";
 
 // Photo du produit en haut du bouton (ou son emoji s'il n'a pas encore de photo).
+// Produit marqué « Indisponible » (onglet 🌐 → 🚦) : bandeau rouge, la vente au comptoir reste possible.
 function Vignette({ a, icone }) {
+  if (a.indispo) return <div style={{ position: "relative", opacity: 0.5 }}><VignetteSimple a={a} icone={icone} />
+    <div style={{ position: "absolute", left: 0, right: 0, bottom: 4, background: "#FF5252", color: "#000", fontSize: 10, fontWeight: 800, borderRadius: 4 }}>⛔ INDISPO</div></div>;
+  return <VignetteSimple a={a} icone={icone} />;
+}
+function VignetteSimple({ a, icone }) {
   const src = photoDe(a);
   if (src) return <img src={src} alt="" loading="lazy" style={{ display: "block", width: "100%", height: 64, objectFit: "contain", background: "#fff8ec", borderRadius: 8 }} />;
   return <div style={{ height: 64, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 30 }}>{icone}</div>;
