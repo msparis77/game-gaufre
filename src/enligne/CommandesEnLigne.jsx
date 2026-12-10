@@ -7,6 +7,7 @@ import { hhmm, versMinutes } from "../../arena-commande/src/shared/creneaux.js";
 import { nettoyerTelephone, telephoneValide } from "../../arena-commande/src/shared/commander.js";
 import Club from "./Club.jsx";
 import { photoDe } from "../../arena-commande/src/shared/photos.js";
+import { RUBRIQUES, rubriqueDe } from "../../arena-commande/src/shared/rubriques.js";
 import { MENU_DEPART, CRENEAUX_DEPART, LIVRAISON_DEPART, PAIEMENT_DEPART } from "../../arena-commande/src/shared/menuDepart.js";
 import { MOYENS, moyenCommande, estMobile, estPaye, formatNumero } from "../../arena-commande/src/shared/paiement.js";
 
@@ -313,8 +314,15 @@ const nouvelId = (p) => p + "_" + Date.now().toString(36);
 
 function EditeurMenu({ S, Btn, Inp, Card, menu, showToast }) {
   const [brouillon, setBrouillon] = useState(null);
+  const [base, setBase] = useState(null); // menu en direct au moment où le brouillon a été copié
   const [sauve, setSauve] = useState(false);
-  useEffect(() => { if (menu && !brouillon) setBrouillon(JSON.parse(JSON.stringify(menu))); }, [menu]);
+  // Le brouillon suit le menu en direct tant qu'on n'a rien modifié (sinon l'écran montrait un vieux menu,
+  // par ex. après la mise à jour des prix faite par la caisse).
+  useEffect(() => {
+    if (!menu) return;
+    if (!brouillon || JSON.stringify(brouillon) === JSON.stringify(base)) setBrouillon(JSON.parse(JSON.stringify(menu)));
+    setBase(JSON.parse(JSON.stringify(menu)));
+  }, [menu]);
 
   if (menu === undefined) return <div style={{ color: S.muted }}>Chargement…</div>;
   if (menu === null) return <Initialiser {...{ S, Btn, Card, showToast }} />;
@@ -343,12 +351,16 @@ function EditeurMenu({ S, Btn, Inp, Card, menu, showToast }) {
 
   return <>
     <div style={{ fontSize: 12, color: S.muted, marginBottom: 10, lineHeight: 1.6 }}>Modifiez puis appuyez sur <b>Enregistrer</b>. Un article décoché « dispo » disparaît du site.</div>
-    {m.categories.map((cat) => <div key={cat.id} style={Card()}>
+    {m.categories.map((cat, i) => <React.Fragment key={cat.id}>
+      {(i === 0 || rubriqueDe(m.categories[i - 1]) !== rubriqueDe(cat)) && (() => { const r = RUBRIQUES.find((x) => x.id === rubriqueDe(cat)); return <div style={{ fontSize: 15, fontWeight: 900, color: S.bg, background: S.gold, borderRadius: 10, padding: "8px 12px", margin: "14px 0 8px" }}>{r.emoji} {r.nom.toUpperCase()}</div>; })()}
+      <div style={Card()}>
       <div style={{ fontWeight: 800, color: S.gold, marginBottom: 8 }}>{cat.emoji} {cat.nom}</div>
       {m.articles.filter((a) => a.categorie === cat.id).map((a) => {
         const boisson = cat.id === "boissons" || prixSimple(a); // prix unique, sans formule
         return <div key={a.id} style={{ borderTop: `1px solid ${S.border}`, padding: "8px 0" }}>
-          <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
+          <div style={{ display: "flex", gap: 6, marginBottom: 6, alignItems: "center" }}>
+            {photoDe(a) ? <img src={photoDe(a)} alt="" title="Photo affichée sur le site et la caisse" style={{ flex: "none", width: 72, height: 54, objectFit: "contain", borderRadius: 8, background: "#fff8ec", opacity: a.dispo === false ? 0.4 : 1 }} />
+              : <div title="Pas encore de photo" style={{ flex: "none", width: 72, height: 54, borderRadius: 8, border: `1px dashed ${S.border}`, color: S.muted, fontSize: 9, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center" }}>pas de photo</div>}
             <input value={a.emoji || ""} onChange={(e) => majArticle(a.id, "emoji", e.target.value)} style={{ ...Inp(44), textAlign: "center", padding: 6 }} />
             <input value={a.nom} onChange={(e) => majArticle(a.id, "nom", e.target.value)} placeholder="Nom" style={Inp()} />
           </div>
@@ -366,7 +378,7 @@ function EditeurMenu({ S, Btn, Inp, Card, menu, showToast }) {
             <label style={{ fontSize: 11, color: a.dispo !== false ? S.green : S.red }}><input type="checkbox" checked={a.dispo !== false} onChange={(e) => majArticle(a.id, "dispo", e.target.checked)} /> dispo</label>
             <button onClick={() => window.confirm(`Supprimer « ${a.nom} » ?`) && maj((n) => { n.articles = n.articles.filter((x) => x.id !== a.id); })} style={{ ...Btn(S.card3, S.red), padding: "4px 8px", fontSize: 11 }}>Supprimer</button>
           </div>
-          <input value={a.photo || ""} onChange={(e) => majArticle(a.id, "photo", e.target.value.trim())} placeholder="Lien de la photo (optionnel)" style={{ ...Inp(), marginTop: 6, fontSize: 11 }} />
+          <input value={a.photo || ""} onChange={(e) => majArticle(a.id, "photo", e.target.value.trim())} placeholder="Autre photo : coller un lien (sinon la photo de la carte)" style={{ ...Inp(), marginTop: 6, fontSize: 11 }} />
         </div>;
       })}
       <button onClick={() => maj((n) => n.articles.push(cat.id === "boissons"
@@ -375,7 +387,7 @@ function EditeurMenu({ S, Btn, Inp, Card, menu, showToast }) {
         ? { id: nouvelId("c"), categorie: cat.id, nom: "Nouvel article", nomWolof: "", description: "", prix: 1000, emoji: "🧇", photo: "", dispo: false }
         : { id: nouvelId("a"), categorie: cat.id, nom: "Nouveau sandwich", nomWolof: "", description: "", prixFormule: 500, omelette: cat.id === "omelettes", emoji: "🥪", photo: "", dispo: false }))}
         style={{ ...Btn(S.card3, S.text), width: "100%", marginTop: 6, fontSize: 12 }}>+ Ajouter</button>
-    </div>)}
+    </div></React.Fragment>)}
 
     <div style={Card()}>
       <div style={{ fontWeight: 800, color: S.gold, marginBottom: 8 }}>⚙️ Règles de prix</div>
