@@ -25,8 +25,8 @@ service cloud.firestore {
 
     // ── Menu, créneaux, livraison et Club : lecture publique, modification par la caisse ──
     match /config/{nom} {
-      allow read: if nom in ['menu', 'creneaux', 'livraison', 'club', 'paiement'];
-      allow write: if estCaisse() && nom in ['menu', 'creneaux', 'livraison', 'club', 'paiement'];
+      allow read: if nom in ['menu', 'creneaux', 'livraison', 'club', 'paiement', 'fidelite'];
+      allow write: if estCaisse() && nom in ['menu', 'creneaux', 'livraison', 'club', 'paiement', 'fidelite'];
       // Livreurs (prénoms et numéros) : seulement la caisse
       allow read, write: if estCaisse() && nom == 'livreurs';
     }
@@ -107,7 +107,7 @@ service cloud.firestore {
     function inscriptionValide(tel) {
       let d = request.resource.data;
       return d.keys().hasOnly(['uid', 'prenom', 'telephone', 'profil', 'parrain', 'consentement',
-                               'majeurOuParents', 'source', 'createdAt', 'cadeauDonne'])
+                               'majeurOuParents', 'source', 'createdAt', 'cadeauDonne', 'carte'])
         && d.keys().hasAll(['uid', 'prenom', 'telephone', 'profil', 'consentement',
                             'majeurOuParents', 'source', 'createdAt', 'cadeauDonne'])
         && d.uid == request.auth.uid
@@ -121,7 +121,54 @@ service cloud.firestore {
         && d.majeurOuParents == true
         && d.source in ['qr', 'commande']
         && d.createdAt == request.time
-        && d.cadeauDonne == false;
+        && d.cadeauDonne == false
+        // Carte de fidélité créée en même temps (facultatif) : elle doit porter ce numéro
+        && (!('carte' in d)
+            || (d.carte is string && d.carte.matches('^[A-Za-z0-9]{12}$')
+                && getAfter(/databases/$(database)/documents/fidelite/$(d.carte)).data.telephone == tel));
+    }
+
+    // ── Carte de fidélité : un document par client, nommé par une clé secrète de 12 caractères ──
+    // Le client lit SA carte avec son lien (lecture d'un seul document, jamais la liste).
+    // Seule la caisse cherche une carte par numéro et ajoute les achats.
+    // Le client ne peut créer sa carte vide qu'en s'inscrivant au Club (un numéro = une carte).
+    // Deux cartes : « etudiant » (petit-déj, élèves seulement) et « fastfood ». Le type ne change plus.
+    match /fidelite/{cle} {
+      allow get: if true;
+      allow list: if estCaisse();
+      allow create: if estCaisse() && carteValide(request.resource.data, cle);
+      allow create: if connecte() && carteValide(request.resource.data, cle)
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.source == 'club'
+        && request.resource.data.cumul == 0 && request.resource.data.totalAchats == 0
+        && request.resource.data.totalOffert == 0 && request.resource.data.nbAchats == 0
+        && request.resource.data.historique.size() == 0
+        && request.resource.data.createdAt == request.time
+        && !exists(/databases/$(database)/documents/club/$(request.resource.data.telephone))
+        && getAfter(/databases/$(database)/documents/club/$(request.resource.data.telephone)).data.carte == cle
+        // La carte Étudiant est réservée aux élèves / étudiants
+        && (request.resource.data.type != 'etudiant'
+            || getAfter(/databases/$(database)/documents/club/$(request.resource.data.telephone)).data.profil == 'eleve');
+      allow update: if estCaisse() && carteValide(request.resource.data, cle)
+        && request.resource.data.telephone == resource.data.telephone
+        && request.resource.data.type == resource.data.type; // le client garde sa carte
+      allow delete: if false;
+    }
+    function carteValide(d, cle) {
+      return cle.matches('^[A-Za-z0-9]{12}$')
+        && d.keys().hasOnly(['type', 'telephone', 'prenom', 'cumul', 'totalAchats', 'totalOffert', 'nbAchats',
+                             'historique', 'source', 'createdAt', 'majAt', 'uid'])
+        && d.keys().hasAll(['type', 'telephone', 'prenom', 'cumul', 'totalAchats', 'totalOffert', 'nbAchats',
+                            'historique', 'source', 'createdAt', 'majAt'])
+        && d.telephone is string && d.telephone.matches('^7[05678][0-9]{7}$')
+        && d.prenom is string && d.prenom.size() <= 30
+        && d.cumul is int && d.cumul >= 0
+        && d.totalAchats is int && d.totalAchats >= 0
+        && d.totalOffert is int && d.totalOffert >= 0
+        && d.nbAchats is int && d.nbAchats >= 0
+        && d.historique is list && d.historique.size() <= 20
+        && d.type in ['etudiant', 'fastfood']
+        && d.source in ['club', 'caisse'];
     }
 
     function commandeValide(id) {

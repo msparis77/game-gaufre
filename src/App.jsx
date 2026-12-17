@@ -10,6 +10,7 @@ const CommandesEnLigne = lazy(() => import("./enligne/CommandesEnLigne.jsx"));
 const MenuCaisse=lazy(()=>import("./enligne/MenuCaisse.jsx"));
 const CoutRevient=lazy(()=>import("./stock/CoutRevient.jsx"));
 const HistoriqueVentes=lazy(()=>import("./ventes/HistoriqueVentes.jsx"));
+import { BlocFidelite, crediterApresVente, crediterCommandeEnLigne, envoyerFileFidelite, useReglagesFidelite } from "./enligne/Fidelite.jsx";
 import { enregistrerVenteCloud, annulerVenteCloud, ecouterJour } from "./ventes/ventesCloud.js";
 const useVeilleBadge = () => { const [n, setN] = useState(0); useEffect(() => abonnerVeille((e) => setN(e.commandes.filter((c) => c.statut === "recue").length)), []); return n; };
 
@@ -82,8 +83,13 @@ function PinPad({onConfirm,error}){
 }
 
 // TICKET COMPONENT
-function Ticket({items,total,storeName,employeeName,ticketNo,onPrint,onCancel,onSkip}){
+// Ligne « cadeau fidélité » (montant négatif) quand le client prend son cadeau
+const avecFidelite=(items,total,fid)=>{const remise=fid&&fid.palier?Math.min(fid.palier.cadeau,total):0;
+  return remise?{items:[...items,{id:"fidelite_cadeau",name:"Cadeau carte fidélité",emoji:"🎁",price:-remise,qty:1,cat:"fidelite"}],total:total-remise,remise}:{items,total,remise:0};};
+function Ticket({items:itemsPanier,total:totalPanier,storeName,employeeName,ticketNo,onPrint,onCancel,onSkip}){
   const [pay,setPay]=useState(null);
+  const [fid,setFid]=useState(null);
+  const {items,total}=avecFidelite(itemsPanier,totalPanier,fid);
   const printTicket=()=>{
     if(!pay)return;
     const w=window.open("","_blank","width=300,height=600");
@@ -92,13 +98,13 @@ function Ticket({items,total,storeName,employeeName,ticketNo,onPrint,onCancel,on
     <p style="font-size:10px;margin:2px;">Ticket #${ticketNo} | ${new Date().toLocaleDateString("fr-FR")} ${new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})}</p>
     <p style="font-size:10px;margin:2px;">Employé: ${employeeName}</p><hr/>
     <table width="100%">${items.map(i=>`<tr><td>${i.emoji||""}${i.name} ×${i.qty}</td><td class="r">${Number(i.price*i.qty).toLocaleString("fr-FR")} F</td></tr>`).join("")}</table><hr/>
-    <table width="100%"><tr><td class="total">TOTAL</td><td class="r total">${Number(total).toLocaleString("fr-FR")} F</td></tr></table>
+    <table width="100%"><tr><td class="total">TOTAL</td><td class="r total">${Number(total).toLocaleString("fr-FR")} F</td></tr></table>${fid?`<p style="font-size:10px;margin:4px 0;">Carte fidélité : ${fid.carte.telephone}</p>`:""}
     <p style="font-size:11px;margin:4px 0;">Paiement : ${nomPaiement(pay).replace(/^\S+ /,"")}</p><hr/>
     <p style="text-align:center;font-size:10px;margin:4px;">Merci pour votre visite ! 😊</p>
     <p style="text-align:center;font-size:9px;margin:2px;">Game & Gaufre — Limamoulaye, Guédiawaye</p>
     </body></html>`);
     w.document.close();w.focus();w.print();w.close();
-    onPrint(pay);
+    onPrint(pay,fid);
   };
   return(
     <div style={{background:S.card,borderRadius:16,padding:20,border:`2px solid ${S.teal}`,maxWidth:340,width:"100%"}}>
@@ -112,6 +118,7 @@ function Ticket({items,total,storeName,employeeName,ticketNo,onPrint,onCancel,on
         {items.map((i,idx)=><div key={idx} style={{display:"flex",justifyContent:"space-between",fontSize:12,padding:"3px 0",borderBottom:`1px dashed ${S.border}`}}><span>{i.emoji}{i.name} ×{i.qty}</span><span style={{fontWeight:700}}>{Number(i.price*i.qty).toLocaleString("fr-FR")} F</span></div>)}
         <div style={{display:"flex",justifyContent:"space-between",marginTop:8,paddingTop:8,borderTop:`2px dashed ${S.border}`}}><span style={{fontWeight:800,fontSize:14}}>TOTAL</span><span style={{fontWeight:800,fontSize:16,color:S.green}}>{Number(total).toLocaleString("fr-FR")} F</span></div>
       </div>
+      <BlocFidelite S={S} total={totalPanier} valeur={fid} onChange={setFid}/>
       <div style={{fontSize:11,fontWeight:700,color:S.muted,marginBottom:6,textAlign:"center"}}>LE CLIENT PAIE PAR :</div>
       <div style={{display:"flex",gap:6,marginBottom:12}}>{PAIEMENTS.map(m=><button key={m.id} onClick={()=>setPay(m.id)} style={{flex:1,background:pay===m.id?m.c:S.card2,color:pay===m.id?"#000":S.text,border:`2px solid ${m.c}`,borderRadius:8,padding:"10px 4px",cursor:"pointer",fontSize:12,fontWeight:800}}>{m.l}</button>)}</div>
       {!pay&&<div style={{fontSize:11,color:S.orange,textAlign:"center",marginBottom:8}}>Choisis le mode de paiement pour valider</div>}
@@ -119,7 +126,7 @@ function Ticket({items,total,storeName,employeeName,ticketNo,onPrint,onCancel,on
         <button onClick={onCancel} style={{background:S.card2,border:`1px solid ${S.border}`,color:S.muted,borderRadius:8,padding:"10px",cursor:"pointer",fontSize:13,flex:1}}>✕ Annuler</button>
         <button onClick={printTicket} disabled={!pay} style={{background:S.teal,color:"#fff",border:"none",borderRadius:8,padding:"10px",cursor:"pointer",fontSize:13,fontWeight:700,flex:2}}>🖨️ Imprimer & Valider</button>
       </div>
-      <button onClick={()=>{if(!pay)return;(onSkip||onCancel)(pay);}} disabled={!pay} style={{opacity:pay?1:.4,width:"100%",marginTop:8,background:"transparent",border:`1px solid ${S.orange}`,color:S.orange,borderRadius:8,padding:"8px",cursor:"pointer",fontSize:12}}>⚡ Valider sans imprimante</button>
+      <button onClick={()=>{if(!pay)return;(onSkip||onCancel)(pay,fid);}} disabled={!pay} style={{opacity:pay?1:.4,width:"100%",marginTop:8,background:"transparent",border:`1px solid ${S.orange}`,color:S.orange,borderRadius:8,padding:"8px",cursor:"pointer",fontSize:12}}>⚡ Valider sans imprimante</button>
       <div style={{fontSize:10,color:S.muted,textAlign:"center",marginTop:6}}>Sans ticket = vente enregistrée quand même</div>
     </div>
   );
@@ -290,16 +297,24 @@ export default function App(){
   const updQty=(id,d)=>{touch();setCart(prev=>prev.map(i=>i.id===id?{...i,qty:Math.max(0,i.qty+d)}:i).filter(i=>i.qty>0));};
   const cartTotal=cart.reduce((s,i)=>s+i.price*i.qty,0);
   const requestTicket=()=>{if(!cart.length)return;setPendingTicket({items:[...cart],total:cartTotal});};
-  const confirmSaleAfterPrint=async(pay="especes")=>{
+  const fidCfg=useReglagesFidelite();
+  useEffect(()=>{if(fidCfg!==undefined)envoyerFileFidelite(fidCfg);},[fidCfg]);
+  const confirmSaleAfterPrint=async(pay="especes",fid=null)=>{
     if(!pendingTicket)return;
-    const sale={id:uid(),items:pendingTicket.items,total:pendingTicket.total,time:timeStr(),date:todayStr(),jour:todayStr(),by:user?.name,ticketNo,paiement:pay};
+    const t=avecFidelite(pendingTicket.items,pendingTicket.total,fid);
+    const sale={id:uid(),items:t.items,total:t.total,time:timeStr(),date:todayStr(),jour:todayStr(),by:user?.name,ticketNo,paiement:pay};
+    if(fid)sale.fidelite={telephone:fid.carte.telephone,cle:fid.cle,cadeau:t.remise};
     setSales(prev=>{const ns=[...prev,sale];saveDay({sales:ns});return ns;});
     enregistrerVenteCloud(currentStore.id,sale);
     const newTno=ticketNo+1;setTicketNo(newTno);
     saveTno(newTno);
     setCart([]);setPendingTicket(null);
-    addAudit("VENTE",`#${ticketNo} ${fmt(pendingTicket.total)} ${nomPaiement(pay)} — ${pendingTicket.items.map(i=>`${i.name}×${i.qty}`).join(", ")}`);
-    showToast(`✓ Ticket #${ticketNo} — ${fmt(pendingTicket.total)}`);
+    addAudit("VENTE",`#${ticketNo} ${fmt(t.total)} ${nomPaiement(pay)} — ${t.items.map(i=>`${i.name}×${i.qty}`).join(", ")}`);
+    showToast(`✓ Ticket #${ticketNo} — ${fmt(t.total)}`);
+    // Carte fidélité : l'achat s'ajoute (et le cadeau pris remet la carte à 0)
+    if(fid){if(t.remise)addAudit("FIDÉLITÉ",`cadeau ${fmt(t.remise)} — carte ${fid.carte.telephone}`);
+      const tno=ticketNo;crediterApresVente(fid,fidCfg,{montant:t.total,ticket:tno}).then(n=>{if(n)setTimeout(()=>showToast(`⭐ ${fid.carte.prenom||fid.carte.telephone} : ${fmt(n.cumul)} sur sa carte`),1800);else setTimeout(()=>showToast("⭐ Carte fidélité : sera mise à jour au retour d'internet",S.orange),1800);})
+        .catch(e=>showToast("❌ Carte fidélité non mise à jour : "+(e.message||e.code),S.red));}
   };
   // COMMANDES EN LIGNE : veille en arrière-plan + vente ajoutée quand la commande est récupérée
   useEffect(()=>{demarrerVeille();},[]);
@@ -308,6 +323,8 @@ export default function App(){
   useEffect(()=>{try{localStorage.setItem("gg3-panier",JSON.stringify(cart));}catch(e){}},[cart]);
   const webEnAttente=useVeilleBadge();
   const enregistrerVenteEnLigne=(cmd,verif)=>{
+    // Carte fidélité : la commande en ligne s'ajoute toute seule à la carte de ce numéro
+    crediterCommandeEnLigne(fidCfg,cmd,verif.total).then(r=>{if(r)showToast(`⭐ ${cmd.prenom} : ${fmt(r.apres.cumul)} sur sa carte`);});
     const sale={id:"web_"+cmd.id,items:verif.lignes.map(l=>({id:"web_"+l.articleId,name:"🌐 "+l.nom,price:l.prixUnitaire,qty:l.qte,cat:"en_ligne",emoji:"🌐"})),total:verif.total,time:timeStr(),date:todayStr(),jour:todayStr(),by:user?.name,ticketNo:"WEB-"+cmd.code,source:"en_ligne",paiement:(cmd.paiement&&cmd.paiement.statut==="paye"&&["wave","orange"].includes(cmd.paiement.moyen))?cmd.paiement.moyen:"especes"};
     setSales(prev=>{if(prev.some(x=>x.id===sale.id))return prev;const ns=[...prev,sale];saveDay({sales:ns});return ns;});
     enregistrerVenteCloud(currentStore.id,sale);
@@ -471,7 +488,7 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
       {pinModal&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.95)",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",zIndex:400,gap:20}}><div style={{color:S.gold,fontWeight:800,fontSize:16}}>🔒 AUTORISATION REQUISE</div><PinPad onConfirm={tryPatronModal} error={pinMErr}/><button onClick={()=>setPinModal(null)} style={{...Btn(S.card2,S.muted),border:`1px solid ${S.border}`}}>Annuler</button></div>}
 
       {/* TICKET MODAL */}
-      {pendingTicket&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.95)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:300,padding:16}}><Ticket items={pendingTicket.items} total={pendingTicket.total} storeName={currentStore.name} employeeName={user.name} ticketNo={ticketNo} onPrint={confirmSaleAfterPrint} onCancel={()=>setPendingTicket(null)} onSkip={pay=>{confirmSaleAfterPrint(pay);addAudit("SANS TICKET","vente validée sans impression");}}/></div>}
+      {pendingTicket&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.95)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:300,padding:16}}><Ticket items={pendingTicket.items} total={pendingTicket.total} storeName={currentStore.name} employeeName={user.name} ticketNo={ticketNo} onPrint={confirmSaleAfterPrint} onCancel={()=>setPendingTicket(null)} onSkip={(pay,fid)=>{confirmSaleAfterPrint(pay,fid);addAudit("SANS TICKET","vente validée sans impression");}}/></div>}
 
       {/* HEADER */}
       <div style={{background:S.card,padding:"11px 16px",borderBottom:`3px solid ${S.gold}`,display:"flex",justifyContent:"space-between",alignItems:"center",position:"sticky",top:0,zIndex:100}}>
