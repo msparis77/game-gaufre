@@ -1,6 +1,6 @@
 import { render } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { doc, getDoc, setDoc, onSnapshot, collection, runTransaction, serverTimestamp, Timestamp } from "firebase/firestore";
+import { doc, getDoc, setDoc, onSnapshot, collection, runTransaction, serverTimestamp, Timestamp, writeBatch } from "firebase/firestore";
 import { db, utilisateur } from "./firebase.js";
 import { fcfa, faireLigne, prixUnitaire, estBoisson, prixSimple, aChoixPain, painsDuMenu, aChoixJus, jusDuMenu, nbAccomps, accompsDuMenu, supPain } from "./shared/prix.js";
 import { boissonsParFamille, iconeBoisson } from "./shared/boissons.js";
@@ -9,11 +9,12 @@ import { parRubrique } from "./shared/rubriques.js";
 import { prochainsCreneaux, hhmm, compteurId } from "./shared/creneaux.js";
 import { passerCommande, nettoyerTelephone, telephoneValide } from "./shared/commander.js";
 import { PROFILS, CLUB_DEPART, inscrireClub, vcard, telecharger } from "./shared/club.js";
+import { reglages as reglagesFidelite, carteCfg, cadeauxDispo, prochainPalier, palierMax, pourcent } from "./shared/fidelite.js";
 import { MOYENS, moyensOuverts, moyenCommande, estMobile, estPaye, lienPaiement, formatNumero } from "./shared/paiement.js";
 import { activerAlertes, alerterPrete, notificationsPossibles, enregistrerSW } from "./alerte.js";
 import "./style.css";
 
-const fs = { doc, setDoc, collection, runTransaction, serverTimestamp, Timestamp };
+const fs = { doc, setDoc, collection, runTransaction, serverTimestamp, Timestamp, writeBatch };
 
 // ─── Petits outils de stockage local (jamais bloquants) ───
 const lire = (k, def) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch (e) { return def; } };
@@ -66,7 +67,7 @@ const livrable = (menu, liv, panier) => {
 };
 const zonesOuvertes = (liv) => Object.entries(liv?.zones || {}).filter(([, z]) => z.actif).sort(([a], [b]) => a.localeCompare(b, "fr", { numeric: true })).map(([id, z]) => ({ id, ...z }));
 
-function Entete({ nbCommandes }) {
+function Entete({ nbCommandes, carte }) {
   return (
     <header class="entete">
       <a href="#/" class="marque">
@@ -76,7 +77,10 @@ function Entete({ nbCommandes }) {
           <div class="slogan">PLAY • EAT • CHILL</div>
         </div>
       </a>
-      {nbCommandes > 0 && <a class="mes" href="#/commandes">Mes commandes</a>}
+      <div style="display:flex;gap:6px">
+        {carte && <a class="mes" href={"#/carte/" + carte}>⭐ Ma carte</a>}
+        {nbCommandes > 0 && <a class="mes" href="#/commandes">Mes commandes</a>}
+      </div>
     </header>
   );
 }
@@ -515,7 +519,7 @@ function PageMesCommandes({ ids }) {
 }
 
 // ─── Club Arena : inscription aux offres WhatsApp (QR « Club ») ───
-function PageClub({ club }) {
+function PageClub({ club, fideliteCfg }) {
   const cfg = { ...CLUB_DEPART, ...(club || {}) };
   const [inscrit, setInscrit] = useState(() => lire("ac-club", null));
   const [prenom, setPrenom] = useState(() => lire("ac-prenom", ""));
@@ -526,7 +530,10 @@ function PageClub({ club }) {
   const [age, setAge] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState("");
+  const [typeCarte, setTypeCarte] = useState("");
   const numero = nettoyerTelephone(tel);
+  const fid = reglagesFidelite(fideliteCfg);
+  const cartesOuvertes = fid.actif ? Object.values(fid.cartes).filter((c) => c.actif && c.paliers.length) : [];
 
   if (inscrit) return <BienvenueClub cfg={cfg} membre={inscrit} />;
   if (club && !club.actif) return <main class="vide"><p>Les inscriptions au Club sont fermées pour le moment.</p><a class="gros" href="#/">Voir le menu</a></main>;
@@ -536,13 +543,16 @@ function PageClub({ club }) {
     if (!prenom.trim()) return setErreur("Écris ton prénom.");
     if (!telephoneValide(numero)) return setErreur("Numéro invalide : 9 chiffres, par exemple 77 123 45 67.");
     if (!profil) return setErreur("Choisis qui tu es (élève, parent…).");
+    if (cartesOuvertes.length && !typeCarte) return setErreur("Choisis ta carte de fidélité.");
+    if (typeCarte === "etudiant" && profil !== "eleve") return setErreur("La carte Étudiant est réservée aux élèves et étudiants. Choisis l'autre carte.");
     if (!accord) return setErreur("Coche la case pour accepter de recevoir nos offres.");
     if (!age) return setErreur("Coche la case sur l'âge ou l'accord de tes parents.");
     setEnvoi(true);
     try {
       const u = await utilisateur();
-      await inscrireClub(fs, db, u.uid, { prenom, telephone: numero, profil, parrain });
-      const m = { prenom: prenom.trim(), telephone: numero };
+      const carte = await inscrireClub(fs, db, u.uid, { prenom, telephone: numero, profil, parrain, carte: cartesOuvertes.length ? typeCarte : null });
+      const m = { prenom: prenom.trim(), telephone: numero, carte };
+      if (carte) ecrire("ac-carte", carte);
       ecrire("ac-club", m); ecrire("ac-prenom", m.prenom); ecrire("ac-tel", numero);
       setInscrit(m);
     } catch (e) {
@@ -556,7 +566,7 @@ function PageClub({ club }) {
     <main class="club">
       <div class="club-haut">
         <b>Rejoins le Club Arena</b>
-        <span>Reçois nos offres et nos nouveautés sur WhatsApp.</span>
+        <span>Reçois nos offres sur WhatsApp{cartesOuvertes.length ? " et ta carte de fidélité : tes achats te rapportent des réductions" : ""}.</span>
         {cfg.cadeau && <span class="club-cadeau">🎁 Cadeau de bienvenue : {cfg.cadeau}</span>}
       </div>
       <label class="champ">Ton prénom
@@ -569,6 +579,19 @@ function PageClub({ club }) {
       <div class="puces" style="margin-bottom:14px">
         {PROFILS.map((p) => <button key={p.id} type="button" class={profil === p.id ? "on" : ""} onClick={() => setProfil(p.id)}>{p.nom}</button>)}
       </div>
+      {cartesOuvertes.length > 0 && <>
+        <div class="label">Choisis ta carte de fidélité <em>(tu la gardes ensuite)</em></div>
+        <div class="fid-choix">
+          {cartesOuvertes.map((c) => {
+            const bloque = c.type === "etudiant" && profil && profil !== "eleve";
+            return <button key={c.type} type="button" disabled={bloque} class={(typeCarte === c.type ? "on " : "") + c.type} onClick={() => setTypeCarte(c.type)}>
+              <span class="fid-choix-titre">{c.emoji} {c.nom}</span>
+              {c.paliers.map((p) => <span key={p.seuil}><b>{fcfa(p.cadeau)} offerts</b> dès {fcfa(p.seuil)} d'achats</span>)}
+              <small>{bloque ? "Réservée aux élèves et étudiants" : c.detail}</small>
+            </button>;
+          })}
+        </div>
+      </>}
       <label class="champ">Qui t'a parlé du Club ? <small>(prénom, facultatif)</small>
         <input value={parrain} maxLength={30} onInput={(e) => setParrain(e.currentTarget.value)} />
       </label>
@@ -599,6 +622,9 @@ function BienvenueClub({ cfg, membre }) {
           <small>Montre cet écran au comptoir. Une seule fois par numéro.</small>
         </div>
       )}
+      {(membre.carte || lire("ac-carte", null))
+        ? <a class="gros vert" href={"#/carte/" + (membre.carte || lire("ac-carte", null))}>⭐ Voir ma carte de fidélité</a>
+        : <p class="aide centre">⭐ Ta carte de fidélité : donne ton numéro à la caisse lors de ton prochain achat, on t'enverra le lien sur WhatsApp.</p>}
       {cfg.telephone && <button class="gros vert" onClick={contact}>📇 Enregistrer le numéro d'Arena Café</button>}
       {cfg.telephone && <p class="aide centre">Indispensable pour recevoir nos offres sur WhatsApp.</p>}
       {cfg.lienChaine && <a class="gros whatsapp" href={cfg.lienChaine} target="_blank" rel="noopener">Suivre la Chaîne WhatsApp</a>}
@@ -624,6 +650,75 @@ function BlocPaiement({ c, cfg }) {
   </div>;
 }
 
+// ─── Carte de fidélité du client (lien secret #/carte/<clé>) ───
+const fmtDate = (t) => new Date(t).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+function PageCarte({ cle, cfg }) {
+  const [c, setC] = useState(() => (cle ? lire("ac-carte-" + cle, undefined) : null));
+  const [erreur, setErreur] = useState(false);
+  useEffect(() => {
+    if (!cle) return;
+    return onSnapshot(doc(db, "fidelite", cle), (s) => {
+      const d = s.exists() ? s.data() : null;
+      if (d) { delete d.createdAt; delete d.majAt; }
+      setC(d); ecrire("ac-carte-" + cle, d); setErreur(false);
+    }, () => setErreur(true));
+  }, [cle]);
+  if (!cle) return <main class="vide club">
+    <p><b>Tu n'as pas encore de carte de fidélité sur ce téléphone.</b></p>
+    <p class="aide">Inscris-toi au Club Arena : ta carte est créée tout de suite. Ou donne ton numéro à la caisse lors de ton prochain achat.</p>
+    <a class="gros" href="#/club">Rejoindre le Club Arena</a>
+  </main>;
+  if (c === undefined) return <main class="vide"><p>{erreur ? "Connexion impossible. Vérifie ta connexion internet." : "Chargement de ta carte…"}</p></main>;
+  if (c === null) return <main class="vide"><p>Cette carte n'existe pas. Vérifie le lien reçu sur WhatsApp, ou demande-le à la caisse.</p><a class="gros" href="#/">Voir le menu</a></main>;
+  const r = carteCfg(c, cfg);
+  const dispo = cadeauxDispo(c, cfg);
+  const meilleur = dispo[dispo.length - 1];
+  const suivant = prochainPalier(c, cfg);
+  const max = palierMax(c, cfg);
+  const pct = max ? Math.min(100, Math.round((c.cumul / max.seuil) * 100)) : 0;
+  return (
+    <main class="fid">
+      <div class={"fid-carte " + r.type}>
+        <div class="fid-haut"><span>{r.emoji} {r.nom.toUpperCase()}</span><span>⭐ Arena Café</span></div>
+        <div class="fid-nom">{c.prenom || "Client Arena"}</div>
+        <div class="fid-tel">•• •• {c.telephone.slice(5, 7)} {c.telephone.slice(7)}</div>
+        <div class="fid-solde"><b>{fcfa(c.cumul)}</b><span>d'achats sur ta carte</span></div>
+        <div class="fid-jauge"><i style={{ width: pct + "%" }} />
+          {r.paliers.map((p) => <em key={p.seuil} class={c.cumul >= p.seuil ? "on" : ""} style={{ left: Math.round((p.seuil / max.seuil) * 100) + "%" }} />)}
+        </div>
+      </div>
+      {meilleur
+        ? <div class="fid-gagne"><b>🎁 Tu as gagné {fcfa(meilleur.cadeau)} de réduction !</b>
+            <span>Dis-le à la caisse à ton prochain achat.{suivant ? ` Ou continue jusqu'à ${fcfa(suivant.seuil)} pour gagner ${fcfa(suivant.cadeau)}.` : ""}</span></div>
+        : suivant && <div class="bandeau centre">Encore <b>{fcfa(suivant.seuil - c.cumul)}</b> d'achats et tu gagnes {fcfa(suivant.cadeau)} offerts !</div>}
+      <div class="fid-paliers">
+        {r.paliers.map((p) => {
+          const ok = c.cumul >= p.seuil;
+          return <div key={p.seuil} class={ok ? "on" : ""}>
+            <span>{ok ? "✅" : "🔒"} {fcfa(p.seuil)} d'achats</span>
+            <b>{fcfa(p.cadeau)} offerts</b>
+          </div>;
+        })}
+      </div>
+      <p class="aide centre">{r.paliers.length > 1 ? "Tu choisis un seul cadeau quand tu veux : prends-le tout de suite, ou attends le palier suivant pour gagner plus. Ensuite ta carte repart à 0 et tu recommences." : "Quand tu prends ton cadeau, ta carte repart à 0 et tu recommences."}</p>
+      {c.historique && c.historique.length > 0 && <>
+        <h2>Mes derniers passages</h2>
+        {c.historique.slice(0, 10).map((h, i) => <div key={i} class="ligne">
+          <span class="nomligne">{fmtDate(h.t)}{h.o ? <small style="color:var(--rouge)"> · 🎁 {fcfa(h.o)} offerts</small> : ""}</span>
+          <span class="pl">+{fcfa(h.m)}</span>
+        </div>)}
+      </>}
+      <div class="groupe aide" style="margin-top:16px">
+        <b>Comment ça marche ?</b><br />
+        1. À chaque achat, donne ton numéro à la caisse.<br />
+        2. Ton achat s'ajoute ici tout seul.<br />
+        3. Garde ce lien : ajoute cette page à l'écran d'accueil de ton téléphone.
+      </div>
+      <a class="gros" href="#/">Voir le menu</a>
+    </main>
+  );
+}
+
 function App() {
   const route = useRoute();
   const [menu, erreurMenu] = useDoc("config/menu", "ac-menu");
@@ -631,6 +726,9 @@ function App() {
   const [livraisonCfg] = useDoc("config/livraison", "ac-livraison");
   const [club] = useDoc("config/club", "ac-club-cfg");
   const [paiementCfg] = useDoc("config/paiement", "ac-paiement");
+  const [fideliteCfg] = useDoc("config/fidelite", "ac-fidelite-cfg");
+  // Carte de fidélité de ce téléphone (gardée dès qu'on ouvre son lien)
+  const [carte, setCarte] = useState(() => lire("ac-carte", null));
   const [panier, setPanierBrut] = useState(() => lire("ac-panier", []));
   const [mesCommandes, setMesCommandes] = useState(() => lire("ac-mes-commandes", []));
   const setPanier = (p) => { setPanierBrut(p); ecrire("ac-panier", p); };
@@ -642,10 +740,12 @@ function App() {
   const total = panier.reduce((s, l) => s + l.prixUnitaire * l.qte, 0);
   const ouvert = prochainsCreneaux(config).length > 0;
   const page = route[0] || "";
+  useEffect(() => { if (page === "carte" && route[1] && /^[A-Za-z0-9]{12}$/.test(route[1])) { ecrire("ac-carte", route[1]); setCarte(route[1]); } }, [page, route[1]]);
 
   let contenu;
   if (page === "suivi" && route[1]) contenu = <PageSuivi id={route[1]} club={club} paiementCfg={paiementCfg} />;
-  else if (page === "club") contenu = <PageClub club={club} />;
+  else if (page === "club") contenu = <PageClub club={club} fideliteCfg={fideliteCfg} />;
+  else if (page === "carte") contenu = <PageCarte cle={route[1] || carte} cfg={fideliteCfg} />;
   else if (page === "commandes") contenu = <PageMesCommandes ids={mesCommandes} />;
   else if (!menu) contenu = <main class="vide"><p>{erreurMenu ? "Connexion impossible. Vérifie ta connexion internet." : "Chargement du menu…"}</p></main>;
   else if (page === "panier") contenu = <PagePanier menu={menu} config={config} livraisonCfg={livraisonCfg} paiementCfg={paiementCfg} panier={panier} setPanier={setPanier} ajouterCommande={ajouterCommande} />;
@@ -656,7 +756,7 @@ function App() {
 
   return (
     <>
-      <Entete nbCommandes={mesCommandes.length} />
+      <Entete nbCommandes={mesCommandes.length} carte={carte} />
       {contenu}
       {nb > 0 && (page === "" || page === "livraison") && (
         <a class="barre" href="#/panier"><span>Voir le panier ({nb})</span><b>{fcfa(total)}</b></a>

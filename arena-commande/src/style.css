@@ -141,3 +141,32 @@ h2{font-size:20px;font-weight:900;color:var(--vert);margin:20px 0 8px}
 .carte.off .photo{filter:grayscale(1)}
 .indispo{flex:none;background:#b3261e;color:#fff;font-size:12px;font-weight:800;border-radius:999px;padding:6px 10px;white-space:nowrap}
 .indispo.petit{display:inline-block;margin-left:6px;font-size:10px;padding:2px 7px;vertical-align:middle}
+/* Carte de fidélité */
+.fid-carte{background:linear-gradient(135deg,var(--vert) 0%,var(--vert-f) 100%);color:var(--creme);border-radius:20px;padding:18px 18px 22px;margin-top:16px;box-shadow:0 8px 24px rgba(18,56,34,.35);position:relative;overflow:hidden}
+.fid-carte:after{content:"";position:absolute;right:-40px;top:-40px;width:160px;height:160px;border-radius:50%;background:rgba(244,190,2,.18)}
+.fid-haut{display:flex;justify-content:space-between;font-size:11px;font-weight:800;letter-spacing:.14em;color:var(--jaune)}
+.fid-nom{font-size:24px;font-weight:900;margin-top:10px}
+.fid-tel{font-size:13px;opacity:.75;letter-spacing:.08em}
+.fid-solde{margin-top:14px;display:flex;flex-direction:column}
+.fid-solde b{font-size:38px;font-weight:900;color:var(--jaune);line-height:1.1}
+.fid-solde span{font-size:13px;opacity:.85}
+.fid-jauge{position:relative;height:12px;border-radius:999px;background:rgba(255,255,255,.18);margin-top:14px}
+.fid-jauge i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:var(--jaune)}
+.fid-jauge em{position:absolute;top:-4px;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:var(--vert-f);border:3px solid rgba(255,255,255,.5)}
+.fid-jauge em:last-child{margin-left:-20px}
+.fid-jauge em.on{background:var(--jaune);border-color:var(--creme)}
+.fid-gagne{background:var(--jaune);color:var(--vert-f);border-radius:14px;padding:14px;margin:14px 0;display:flex;flex-direction:column;gap:4px;text-align:center}
+.fid-gagne b{font-size:19px;font-weight:900}
+.fid-paliers{display:grid;gap:8px;margin:14px 0}
+.fid-paliers div{display:flex;justify-content:space-between;align-items:center;background:var(--blanc);border-radius:12px;padding:12px;font-weight:700}
+.fid-paliers div b{color:var(--vert)}
+.fid-paliers div.on{border:2px solid var(--jaune);background:#fff8dc}
+.fid-carte.etudiant{background:linear-gradient(135deg,#1d4e89 0%,#0f2c52 100%)}
+.fid-choix{display:grid;gap:8px;margin-bottom:14px}
+.fid-choix button{display:flex;flex-direction:column;gap:2px;text-align:left;border:2px solid var(--vert);background:var(--blanc);border-radius:14px;padding:12px;font:inherit;font-size:14px;color:inherit}
+.fid-choix button.etudiant{border-color:#1d4e89}
+.fid-choix button.on{background:var(--vert);color:var(--creme)}
+.fid-choix button.etudiant.on{background:#1d4e89}
+.fid-choix button:disabled{opacity:.45}
+.fid-choix-titre{font-weight:900;font-size:16px}
+.fid-choix small{opacity:.8}

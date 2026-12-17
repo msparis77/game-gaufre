@@ -6,6 +6,7 @@ import { verifierCommande, fcfa, prixSimple } from "../../arena-commande/src/sha
 import { hhmm, versMinutes } from "../../arena-commande/src/shared/creneaux.js";
 import { nettoyerTelephone, telephoneValide } from "../../arena-commande/src/shared/commander.js";
 import Club from "./Club.jsx";
+import FideliteAdmin from "./Fidelite.jsx";
 import { photoDe } from "../../arena-commande/src/shared/photos.js";
 import { RUBRIQUES, rubriqueDe } from "../../arena-commande/src/shared/rubriques.js";
 import { MENU_DEPART, CRENEAUX_DEPART, LIVRAISON_DEPART, PAIEMENT_DEPART } from "../../arena-commande/src/shared/menuDepart.js";
@@ -76,7 +77,7 @@ export default function CommandesEnLigne({ S, Btn, Inp, Card, Sub, requirePatron
   return (
     <div style={{ padding: 14 }}>
       <div style={{ display: "flex", gap: 4, marginBottom: 12, flexWrap: "wrap" }}>
-        {[["commandes", "📋 Commandes"], ["dispo", "🚦 Disponible ?"], ["menu", "🍽️ Menu & prix"], ["creneaux", "🕐 Créneaux"], ["livraison", "🛵 Livraison"], ["paiement", "💳 Wave / Orange"], ["club", "📣 Club"]].map(([id, l]) => (
+        {[["commandes", "📋 Commandes"], ["dispo", "🚦 Disponible ?"], ["menu", "🍽️ Menu & prix"], ["creneaux", "🕐 Créneaux"], ["livraison", "🛵 Livraison"], ["paiement", "💳 Wave / Orange"], ["club", "📣 Club"], ["fidelite", "⭐ Fidélité"]].map(([id, l]) => (
           <button key={id} style={Sub(vue === id)} onClick={() => (id === "commandes" || id === "dispo" ? setVue(id) : requirePatron(() => setVue(id)))}>{l}</button>
         ))}
       </div>
@@ -87,6 +88,7 @@ export default function CommandesEnLigne({ S, Btn, Inp, Card, Sub, requirePatron
       {vue === "livraison" && <EditeurLivraison {...{ S, Btn, Inp, Card, livraison, livreurs, showToast }} />}
       {vue === "paiement" && <EditeurPaiement {...{ S, Btn, Inp, Card, paiement, showToast }} />}
       {vue === "club" && <Club {...{ S, Btn, Inp, Card, showToast }} />}
+      {vue === "fidelite" && <FideliteAdmin {...{ S, Btn, Inp, Card, showToast }} />}
     </div>
   );
 }

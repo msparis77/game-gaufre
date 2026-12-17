@@ -3,6 +3,8 @@
 //
 // `fs` = le module "firebase/firestore" (passé en paramètre, comme pour passerCommande).
 
+import { nouvelleCle, carteNeuve } from "./fidelite.js";
+
 export const PROFILS = [
   { id: "eleve", nom: "Élève" },
   { id: "parent", nom: "Parent" },
@@ -24,7 +26,9 @@ export class ErreurClub extends Error {
   constructor(code, message) { super(message); this.code = code; }
 }
 
-export async function inscrireClub(fs, db, uid, { prenom, telephone, profil, parrain, source = "qr" }) {
+// Inscription au Club. Si `carte` (« etudiant » ou « fastfood »), la carte de fidélité est créée en même temps
+// (même envoi : un numéro = une seule carte) et la fonction renvoie sa clé secrète.
+export async function inscrireClub(fs, db, uid, { prenom, telephone, profil, parrain, source = "qr", carte: typeCarte = null }) {
   const { doc, setDoc, serverTimestamp } = fs;
   const d = {
     uid,
@@ -39,13 +43,22 @@ export async function inscrireClub(fs, db, uid, { prenom, telephone, profil, par
   };
   const p = String(parrain || "").trim().slice(0, 30);
   if (p) d.parrain = p;
+  let cle = null;
   try {
-    await setDoc(doc(db, "club", telephone), d);
+    if (typeCarte) {
+      cle = nouvelleCle();
+      d.carte = cle;
+      const b = fs.writeBatch(db);
+      b.set(doc(db, "club", telephone), d);
+      b.set(doc(db, "fidelite", cle), carteNeuve({ type: typeCarte, telephone, prenom: d.prenom, source: "club", uid, serverTimestamp }));
+      await b.commit();
+    } else await setDoc(doc(db, "club", telephone), d);
   } catch (e) {
     // La liste n'est pas lisible depuis le site : un numéro déjà inscrit est refusé par les règles.
     if (e && e.code === "permission-denied") throw new ErreurClub("deja", "Ce numéro est déjà inscrit au Club.");
     throw new ErreurClub("reseau", "Connexion impossible. Vérifie ta connexion internet et réessaie.");
   }
+  return cle;
 }
 
 // ─── Fichiers à télécharger ───
