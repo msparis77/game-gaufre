@@ -140,7 +140,7 @@ function Ticket({items,total,storeName,employeeName,ticketNo,onPrint,onCancel,on
           <span style={{fontFamily:FONT_TITRE,fontSize:21}}>Valider · imprimer</span>
           <span style={{width:48,height:48,borderRadius:"50%",background:S.yellow,display:"flex",alignItems:"center",justifyContent:"center",fontSize:22}}>🖨️</span>
         </button>
-        <button onClick={()=>{if(!pret)return;(onSkip||onCancel)(pay);}} disabled={!pret} style={{opacity:pret?1:.4,width:"100%",marginTop:10,background:"transparent",border:`2px solid ${S.orange}`,color:S.orange,borderRadius:14,padding:"10px",cursor:"pointer",fontSize:14,fontWeight:700}}>⚡ Valider sans imprimer</button>
+        <button onClick={()=>{if(!pret)return;if(pay==="especes"&&modeImpression()==="rawbt"&&tiroirAuto())ouvrirTiroir();(onSkip||onCancel)(pay);}} disabled={!pret} style={{opacity:pret?1:.4,width:"100%",marginTop:10,background:"transparent",border:`2px solid ${S.orange}`,color:S.orange,borderRadius:14,padding:"10px",cursor:"pointer",fontSize:14,fontWeight:700}}>⚡ Valider sans imprimer</button>
       </div>
     </div>
   );
