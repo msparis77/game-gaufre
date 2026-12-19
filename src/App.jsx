@@ -8,7 +8,7 @@ import { sortiesVentesMenu, topVentes } from "./stock/sortiesVentes.js";
 import { useMenuSite } from "./enligne/menuSite.js";
 import { useGrandEcran, NavLaterale, EnTeteGrand, ChipsRubriques, PanierTicket, EcranCode, decoupeMonnaie, billetsProposes } from "./caisse/CaisseTactile.jsx";
 import { PHOTOS } from "../arena-commande/src/shared/photos.js";
-import { imprimerTicketVente, imprimerResumeJour, imprimerTest, ouvrirTiroir, modeImpression, reglerModeImpression, tiroirAuto, reglerTiroirAuto, accentsActifs, reglerAccents } from "./impression/imprimante.js";
+import { imprimerTicketVente, imprimerResumeJour, imprimerTest, ouvrirTiroir, modeImpression, reglerModeImpression, tiroirAuto, reglerTiroirAuto, accentsActifs, reglerAccents, lienRawBT, reglerLienRawBT } from "./impression/imprimante.js";
 const photoLigne=l=>{const id=String(l.id||"");return id.startsWith("menu:")?(PHOTOS[id.slice(5).split("|")[0]]||""):"";};
 const CommandesEnLigne = lazy(() => import("./enligne/CommandesEnLigne.jsx"));
 const MenuCaisse=lazy(()=>import("./enligne/MenuCaisse.jsx"));
@@ -824,7 +824,9 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
           </div>
           {modeImpression()==="rawbt"&&<div style={{fontSize:12,color:S.muted,marginTop:8,lineHeight:1.5}}>Les tickets partent vers l'appli <b style={{color:S.text}}>RawBT</b>, qui imprime sur l'imprimante du Z100.
             <label style={{display:"flex",alignItems:"center",gap:8,marginTop:6,color:S.text}}><input type="checkbox" checked={tiroirAuto()} onChange={e=>{reglerTiroirAuto(e.target.checked);setImprMaj(x=>x+1);}}/> Ouvrir le tiroir-caisse à chaque paiement en espèces</label>
-            <label style={{display:"flex",alignItems:"center",gap:8,marginTop:4,color:S.text}}><input type="checkbox" checked={accentsActifs()} onChange={e=>{reglerAccents(e.target.checked);setImprMaj(x=>x+1);}}/> Imprimer les accents (décoche si « é » sort mal)</label></div>}
+            <label style={{display:"flex",alignItems:"center",gap:8,marginTop:4,color:S.text}}><input type="checkbox" checked={accentsActifs()} onChange={e=>{reglerAccents(e.target.checked);setImprMaj(x=>x+1);}}/> Imprimer les accents (décoche si « é » sort mal)</label>
+            <div style={{display:"flex",alignItems:"center",gap:6,marginTop:6,color:S.text,flexWrap:"wrap"}}>Méthode d'envoi : {[["rawbt","Envoi A (Fully)"],["intent","Envoi B (Chrome)"]].map(([m,l])=><button key={m} onClick={()=>{reglerLienRawBT(m);setImprMaj(x=>x+1);}} style={{...Btn(lienRawBT()===m?S.gold:S.card2,lienRawBT()===m?S.bg:S.text),fontSize:12,padding:"6px 10px"}}>{l}</button>)}</div>
+            <div style={{fontSize:11,marginTop:2}}>Si RawBT reste bloqué sur « Getting data… », essaie l'autre méthode.</div></div>}
           <div style={{display:"flex",gap:8,marginTop:10,flexWrap:"wrap"}}>
             <button onClick={()=>imprimerTest()} style={{...Btn(S.card2,S.text),flex:1,fontSize:13,border:`1px solid ${S.border}`}}>🧾 Ticket de test</button>
             <button onClick={imprimerResume} style={{...Btn(S.gold),flex:2,fontSize:13}}>🖨️ Imprimer le résumé du jour</button>

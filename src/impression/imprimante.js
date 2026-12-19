@@ -10,6 +10,7 @@
 const CLE_MODE = "gg3-imprimante";
 const CLE_TIROIR = "gg3-imprimante-tiroir";
 const CLE_ACCENTS = "gg3-imprimante-accents";
+const CLE_LIEN = "gg3-imprimante-lien";
 const lire = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } };
 const ecrire = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 
@@ -20,6 +21,10 @@ export const tiroirAuto = () => lire(CLE_TIROIR, "1") === "1";
 export const reglerTiroirAuto = (v) => ecrire(CLE_TIROIR, v ? "1" : "0");
 export const accentsActifs = () => lire(CLE_ACCENTS, "1") === "1";
 export const reglerAccents = (v) => ecrire(CLE_ACCENTS, v ? "1" : "0");
+// Façon d'ouvrir RawBT : "rawbt" = lien direct rawbt:base64,… (marche avec Fully Kiosk),
+// "intent" = lien Android intent:… (pour Chrome).
+export const lienRawBT = () => lire(CLE_LIEN, "rawbt");
+export const reglerLienRawBT = (v) => ecrire(CLE_LIEN, v);
 
 const LARGEUR = 48; // caractères par ligne sur un rouleau de 80 mm (police normale)
 
@@ -78,7 +83,10 @@ function base64(u8) {
 
 // Envoie les octets à RawBT (lien « intent » Android, ouvert par Chrome ou Fully Kiosk).
 export function envoyerRawBT(u8) {
-  const url = "intent:base64," + base64(u8) + "#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;";
+  const b64 = base64(u8);
+  const url = lienRawBT() === "intent"
+    ? "intent:base64," + b64 + "#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;"
+    : "rawbt:base64," + b64;
   try { window.location.href = url; return true; } catch (e) { return false; }
 }
 
