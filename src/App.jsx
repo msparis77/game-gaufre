@@ -6,6 +6,9 @@ import { ajouterRecettesCarte } from "./stock/recettesCarte.js";
 import { tableauCouts } from "./stock/coutRevient.js";
 import { sortiesVentesMenu, topVentes } from "./stock/sortiesVentes.js";
 import { useMenuSite } from "./enligne/menuSite.js";
+import { useGrandEcran, NavLaterale, EnTeteGrand, ChipsRubriques, PanierTicket, EcranCode, decoupeMonnaie, billetsProposes } from "./caisse/CaisseTactile.jsx";
+import { PHOTOS } from "../arena-commande/src/shared/photos.js";
+const photoLigne=l=>{const id=String(l.id||"");return id.startsWith("menu:")?(PHOTOS[id.slice(5).split("|")[0]]||""):"";};
 const CommandesEnLigne = lazy(() => import("./enligne/CommandesEnLigne.jsx"));
 const MenuCaisse=lazy(()=>import("./enligne/MenuCaisse.jsx"));
 const CoutRevient=lazy(()=>import("./stock/CoutRevient.jsx"));
@@ -13,7 +16,9 @@ const HistoriqueVentes=lazy(()=>import("./ventes/HistoriqueVentes.jsx"));
 import { enregistrerVenteCloud, annulerVenteCloud, ecouterJour } from "./ventes/ventesCloud.js";
 const useVeilleBadge = () => { const [n, setN] = useState(0); useEffect(() => abonnerVeille((e) => setN(e.commandes.filter((c) => c.statut === "recue").length)), []); return n; };
 
-const S={bg:"#0A0A0A",card:"#141414",card2:"#1C1C1C",card3:"#252525",gold:"#FFD600",green:"#00E676",red:"#FF5252",blue:"#00B0FF",orange:"#FF6D00",purple:"#BB86FC",teal:"#00BCD4",pink:"#FF4081",text:"#F5F5F5",muted:"#555",border:"#2a2a2a"};
+const S={bg:"#0E1210",card:"#181D1A",card2:"#1E2521",card3:"#28302B",gold:"#F2B705",green:"#3DDC84",red:"#FF5A4E",blue:"#3D9BFF",orange:"#FF7A33",purple:"#A98BFF",teal:"#2BC4D6",pink:"#FF5C93",text:"#F4F4F2",muted:"#8E9A92",border:"#2A322D",yellow:"#F2B705",vert:"#1F5C3B",ink:"#1B2A22"};
+// Style « Arena Café » (déc. 2026) : fond noir avec le vert et le jaune du logo, pensé pour l'écran tactile Z100.
+const FONT_TITRE="'Archivo Black',Montserrat,system-ui,sans-serif",FONT_PRIX="Anton,Montserrat,system-ui,sans-serif",FONT_TEXTE="Montserrat,system-ui,sans-serif";
 const fmt=n=>Number(n||0).toLocaleString("fr-FR")+" F";
 const fmtQ=(qty,unit)=>{if(unit==="kg"||unit==="L"){if(qty<=0)return"0 "+unit;if(qty<0.001)return(qty*1000).toFixed(1)+" "+(unit==="kg"?"g":"ml");if(qty<1)return(qty*1000).toFixed(0)+" "+(unit==="kg"?"g":"ml");return qty.toFixed(3).replace(/\.?0+$/,"")+" "+unit;}return qty%1===0?qty+" "+unit:qty.toFixed(1)+" "+unit;};
 // Journée de caisse : elle se termine à 2h du matin (les ventes après minuit comptent pour la veille)
@@ -30,7 +35,7 @@ const partiesDuJour=sales=>sales.flatMap(sale=>(sale.items||[]).filter(i=>i.cat=
 const DEFAULT_GOAL=150000;
 const BILLETS=[10000,5000,2000,1000,500,200,100];
 // Moyens de paiement choisis à l'encaissement (une vente sans mode = espèces, comme avant)
-const PAIEMENTS=[{id:"especes",l:"💵 Espèces",c:"#00E676"},{id:"wave",l:"🌊 Wave",c:"#1DC8F2"},{id:"orange",l:"🟠 Orange Money",c:"#FF7900"}];
+const PAIEMENTS=[{id:"especes",l:"💵 Espèces",c:"#2E7D50"},{id:"wave",l:"🌊 Wave",c:"#1DC8F2"},{id:"orange",l:"🟠 Orange Money",c:"#FF7900"}];
 const modePaiement=sale=>sale.paiement||"especes";
 const nomPaiement=id=>(PAIEMENTS.find(p=>p.id===id)||PAIEMENTS[0]).l;
 const CHECKLIST=["Stock ingrédients saisi","Production planifiée","Caisse vérifiée","Gaufrier préchauffé","Crêpier préchauffé","Monnaie prête"];
@@ -83,9 +88,14 @@ function PinPad({onConfirm,error}){
 
 // TICKET COMPONENT
 function Ticket({items,total,storeName,employeeName,ticketNo,onPrint,onCancel,onSkip}){
-  const [pay,setPay]=useState(null);
+  const [pay,setPay]=useState("especes");
+  const [recu,setRecu]=useState(0);
+  const [autre,setAutre]=useState(false);
+  const rendu=recu>total?recu-total:0;
+  const manque=pay==="especes"&&recu>0&&recu<total;
+  const pret=!!pay&&!manque;
   const printTicket=()=>{
-    if(!pay)return;
+    if(!pret)return;
     const w=window.open("","_blank","width=300,height=600");
     w.document.write(`<html><head><title>Ticket</title><style>body{font-family:monospace;font-size:12px;width:250px;margin:0;padding:8px;}h2{text-align:center;font-size:14px;margin:4px 0;}hr{border-top:1px dashed #000;}td{padding:2px 0;}.r{text-align:right;}.total{font-weight:bold;font-size:14px;}</style></head><body>
     <h2>🎮 GAME & GAUFRE</h2><p style="text-align:center;font-size:10px;margin:2px;">${storeName}</p><hr/>
@@ -93,34 +103,55 @@ function Ticket({items,total,storeName,employeeName,ticketNo,onPrint,onCancel,on
     <p style="font-size:10px;margin:2px;">Employé: ${employeeName}</p><hr/>
     <table width="100%">${items.map(i=>`<tr><td>${i.emoji||""}${i.name} ×${i.qty}</td><td class="r">${Number(i.price*i.qty).toLocaleString("fr-FR")} F</td></tr>`).join("")}</table><hr/>
     <table width="100%"><tr><td class="total">TOTAL</td><td class="r total">${Number(total).toLocaleString("fr-FR")} F</td></tr></table>
-    <p style="font-size:11px;margin:4px 0;">Paiement : ${nomPaiement(pay).replace(/^\S+ /,"")}</p><hr/>
+    <p style="font-size:11px;margin:4px 0;">Paiement : ${nomPaiement(pay).replace(/^\S+ /,"")}</p>${pay==="especes"&&recu>total?`<p style="font-size:11px;margin:2px 0;">Reçu : ${Number(recu).toLocaleString("fr-FR")} F — Rendu : ${Number(recu-total).toLocaleString("fr-FR")} F</p>`:""}<hr/>
     <p style="text-align:center;font-size:10px;margin:4px;">Merci pour votre visite ! 😊</p>
     <p style="text-align:center;font-size:9px;margin:2px;">Game & Gaufre — Limamoulaye, Guédiawaye</p>
     </body></html>`);
     w.document.close();w.focus();w.print();w.close();
     onPrint(pay);
   };
+  const carte=(m)=>{const on=pay===m.id;const ic=m.id==="wave"?<span style={{display:"inline-flex",width:46,height:46,borderRadius:13,background:"#1DC8F2",color:"#fff",fontSize:24,fontWeight:900,alignItems:"center",justifyContent:"center"}}>W</span>:m.id==="orange"?<span style={{display:"inline-flex",width:46,height:46,borderRadius:13,background:"#FF7900",color:"#fff",fontSize:17,fontWeight:900,alignItems:"center",justifyContent:"center"}}>OM</span>:<span style={{fontSize:38}}>💵</span>;
+    return <button key={m.id} onClick={()=>{setPay(m.id);if(m.id!=="especes"){setRecu(0);setAutre(false);}}} style={{flex:1,minWidth:120,background:on?S.vert:S.card,color:on?"#fff":S.text,border:`3px solid ${on?S.yellow:S.border}`,borderRadius:22,height:124,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:8,cursor:"pointer",position:"relative",boxShadow:on?"0 4px 0 #133b26":`0 3px 0 ${S.border}`}}>
+      {on&&<span style={{position:"absolute",top:8,right:10,background:S.yellow,color:S.ink,borderRadius:"50%",width:28,height:28,display:"flex",alignItems:"center",justifyContent:"center",fontWeight:900}}>✓</span>}
+      {ic}<span style={{fontFamily:FONT_TITRE,fontSize:17}}>{m.l.replace(/^\S+ /,"")}</span></button>;};
   return(
-    <div style={{background:S.card,borderRadius:16,padding:20,border:`2px solid ${S.teal}`,maxWidth:340,width:"100%"}}>
-      <div style={{textAlign:"center",marginBottom:16}}>
-        <div style={{fontSize:32}}>🎫</div>
-        <div style={{fontSize:15,fontWeight:800,color:S.teal}}>TICKET DE CAISSE</div>
-        <div style={{fontSize:10,color:S.muted,marginTop:2}}>N° {ticketNo} — {new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})}</div>
+    <div style={{background:S.bg,borderRadius:28,padding:22,maxWidth:980,width:"100%",maxHeight:"96vh",overflowY:"auto",display:"flex",flexWrap:"wrap",gap:22}}>
+      <div style={{flex:"1 1 380px",minWidth:0}}>
+        <button onClick={onCancel} style={{background:"transparent",border:"none",color:S.muted,fontWeight:700,fontSize:15,cursor:"pointer",padding:0}}>← Retour au ticket</button>
+        <div style={{fontSize:13,fontWeight:800,color:S.muted,marginTop:14,letterSpacing:.5}}>MONTANT À PAYER · TICKET N° {ticketNo}</div>
+        <div style={{fontFamily:FONT_PRIX,fontSize:72,color:S.gold,lineHeight:1.05}}>{Number(total).toLocaleString("fr-FR")} F</div>
+        <div style={{fontFamily:FONT_TITRE,fontSize:18,margin:"16px 0 10px"}}>Comment paie le client ?</div>
+        <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>{PAIEMENTS.map(carte)}</div>
+        <div style={{background:S.card,borderRadius:18,padding:"10px 14px",marginTop:16,maxHeight:170,overflowY:"auto",boxShadow:`0 2px 0 ${S.border}`}}>
+          {items.map((it,idx)=><div key={idx} style={{display:"flex",justifyContent:"space-between",gap:8,fontSize:13,padding:"4px 0",borderBottom:idx<items.length-1?`1px dashed ${S.border}`:"none"}}><span>{it.qty} × {it.name}</span><span style={{fontWeight:800,whiteSpace:"nowrap"}}>{Number(it.price*it.qty).toLocaleString("fr-FR")} F</span></div>)}
+        </div>
       </div>
-      <div style={{background:S.card2,borderRadius:10,padding:12,marginBottom:12,fontFamily:"monospace"}}>
-        <div style={{fontSize:11,fontWeight:700,color:S.muted,marginBottom:8,textAlign:"center"}}>🎮 GAME & GAUFRE</div>
-        {items.map((i,idx)=><div key={idx} style={{display:"flex",justifyContent:"space-between",fontSize:12,padding:"3px 0",borderBottom:`1px dashed ${S.border}`}}><span>{i.emoji}{i.name} ×{i.qty}</span><span style={{fontWeight:700}}>{Number(i.price*i.qty).toLocaleString("fr-FR")} F</span></div>)}
-        <div style={{display:"flex",justifyContent:"space-between",marginTop:8,paddingTop:8,borderTop:`2px dashed ${S.border}`}}><span style={{fontWeight:800,fontSize:14}}>TOTAL</span><span style={{fontWeight:800,fontSize:16,color:S.green}}>{Number(total).toLocaleString("fr-FR")} F</span></div>
+      <div style={{flex:"1 1 340px",background:S.card,borderRadius:26,padding:20,display:"flex",flexDirection:"column",boxShadow:`0 4px 0 ${S.border}`}}>
+        {pay==="especes"?<>
+          <div style={{fontFamily:FONT_TITRE,fontSize:17}}>Billets reçus</div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginTop:10}}>
+            <button onClick={()=>{setRecu(total);setAutre(false);}} style={{height:60,borderRadius:16,border:"none",background:recu===total&&!autre?S.yellow:S.card2,fontWeight:900,fontSize:17,color:recu===total&&!autre?S.ink:S.text,cursor:"pointer"}}>Compte juste</button>
+            {billetsProposes(total).map(b=><button key={b} onClick={()=>{setRecu(b);setAutre(false);}} style={{height:60,borderRadius:16,border:"none",background:recu===b&&!autre?S.yellow:S.card2,fontWeight:900,fontSize:19,color:recu===b&&!autre?S.ink:S.text,cursor:"pointer"}}>{Number(b).toLocaleString("fr-FR")}</button>)}
+            <button onClick={()=>{setAutre(true);setRecu(0);}} style={{height:60,borderRadius:16,border:"none",background:autre?S.yellow:S.card2,fontWeight:900,fontSize:17,color:autre?S.ink:S.text,cursor:"pointer"}}>Autre…</button>
+          </div>
+          {autre&&<input autoFocus type="number" inputMode="numeric" placeholder="Montant donné par le client" onChange={e=>setRecu(Number(e.target.value)||0)} style={{marginTop:10,width:"100%",boxSizing:"border-box",fontSize:22,padding:"12px 14px",borderRadius:14,border:`2px solid ${S.gold}`,background:S.bg,color:S.text,outline:"none"}}/>}
+          <div style={{marginTop:14,borderRadius:22,background:manque?"#2E1412":"#0F2A1A",padding:16,textAlign:"center"}}>
+            {manque?<><div style={{fontWeight:800,color:S.red}}>IL MANQUE</div><div style={{fontFamily:FONT_PRIX,fontSize:52,color:S.red,lineHeight:1.1}}>{Number(total-recu).toLocaleString("fr-FR")} F</div></>
+            :<><div style={{fontWeight:800,color:S.green}}>MONNAIE À RENDRE</div><div style={{fontFamily:FONT_PRIX,fontSize:60,color:S.gold,lineHeight:1.1}}>{recu?Number(rendu).toLocaleString("fr-FR")+" F":"—"}</div>
+            {rendu>0&&<div style={{display:"flex",justifyContent:"center",flexWrap:"wrap",gap:6,marginTop:6}}>{decoupeMonnaie(rendu).map(([c,n])=><span key={c} style={{background:S.card,borderRadius:10,padding:"4px 9px",fontWeight:800,fontSize:13,color:S.gold}}>{n>1?n+" × ":""}{Number(c).toLocaleString("fr-FR")}</span>)}</div>}
+            {!recu&&<div style={{fontSize:12,color:S.muted,fontWeight:600}}>Touche le billet que le client te donne</div>}</>}
+          </div>
+        </>:<div style={{textAlign:"center",padding:"20px 6px"}}>
+          <div style={{fontSize:54}}>📱</div>
+          <div style={{fontFamily:FONT_TITRE,fontSize:19,marginTop:6}}>Paiement {pay==="wave"?"Wave":"Orange Money"}</div>
+          <div style={{fontSize:14,color:S.muted,fontWeight:600,marginTop:8,lineHeight:1.5}}>Vérifie sur le téléphone de la boutique que les <b style={{color:S.text}}>{Number(total).toLocaleString("fr-FR")} F</b> sont bien arrivés avant de valider.</div>
+        </div>}
+        <button onClick={printTicket} disabled={!pret} style={{marginTop:"auto",height:80,borderRadius:22,border:"none",background:pret?S.vert:"#2a322d",color:"#fff",display:"flex",alignItems:"center",justifyContent:"space-between",padding:"0 22px",boxShadow:`0 6px 0 ${pret?"#133b26":"#111"}`,cursor:"pointer",marginBottom:6,flex:"none"}}>
+          <span style={{fontFamily:FONT_TITRE,fontSize:21}}>Valider · imprimer</span>
+          <span style={{width:48,height:48,borderRadius:"50%",background:S.yellow,display:"flex",alignItems:"center",justifyContent:"center",fontSize:22}}>🖨️</span>
+        </button>
+        <button onClick={()=>{if(!pret)return;(onSkip||onCancel)(pay);}} disabled={!pret} style={{opacity:pret?1:.4,width:"100%",marginTop:10,background:"transparent",border:`2px solid ${S.orange}`,color:S.orange,borderRadius:14,padding:"10px",cursor:"pointer",fontSize:14,fontWeight:700}}>⚡ Valider sans imprimer</button>
       </div>
-      <div style={{fontSize:11,fontWeight:700,color:S.muted,marginBottom:6,textAlign:"center"}}>LE CLIENT PAIE PAR :</div>
-      <div style={{display:"flex",gap:6,marginBottom:12}}>{PAIEMENTS.map(m=><button key={m.id} onClick={()=>setPay(m.id)} style={{flex:1,background:pay===m.id?m.c:S.card2,color:pay===m.id?"#000":S.text,border:`2px solid ${m.c}`,borderRadius:8,padding:"10px 4px",cursor:"pointer",fontSize:12,fontWeight:800}}>{m.l}</button>)}</div>
-      {!pay&&<div style={{fontSize:11,color:S.orange,textAlign:"center",marginBottom:8}}>Choisis le mode de paiement pour valider</div>}
-      <div style={{display:"flex",gap:10,opacity:pay?1:.4}}>
-        <button onClick={onCancel} style={{background:S.card2,border:`1px solid ${S.border}`,color:S.muted,borderRadius:8,padding:"10px",cursor:"pointer",fontSize:13,flex:1}}>✕ Annuler</button>
-        <button onClick={printTicket} disabled={!pay} style={{background:S.teal,color:"#fff",border:"none",borderRadius:8,padding:"10px",cursor:"pointer",fontSize:13,fontWeight:700,flex:2}}>🖨️ Imprimer & Valider</button>
-      </div>
-      <button onClick={()=>{if(!pay)return;(onSkip||onCancel)(pay);}} disabled={!pay} style={{opacity:pay?1:.4,width:"100%",marginTop:8,background:"transparent",border:`1px solid ${S.orange}`,color:S.orange,borderRadius:8,padding:"8px",cursor:"pointer",fontSize:12}}>⚡ Valider sans imprimante</button>
-      <div style={{fontSize:10,color:S.muted,textAlign:"center",marginTop:6}}>Sans ticket = vente enregistrée quand même</div>
     </div>
   );
 }
@@ -211,6 +242,7 @@ export default function App(){
   const [newRec,setNewRec]=useState({name:"",emoji:"🍽️",category:"Autre",snackId:"",ingredients:[]});
   const [storeModal,setStoreModal]=useState(false);
   const [storeConfirmed,setStoreConfirmed]=useState(false);
+  const grand=useGrandEcran();
   const [tick,setTick]=useState(0);
   const [jour,setJour]=useState(todayStr());
   const [jourCharge,setJourCharge]=useState(null); // journée chargée depuis le fichier : l'écoute Firebase démarre après
@@ -245,7 +277,7 @@ export default function App(){
   const loadGlobalView=async()=>{setGlobalLoading(true);try{const ds=todayStr();const rows=await Promise.all(STORES.map(async st=>{const[day,prods]=await Promise.all([fbGet("gg3-"+st.id+"-day-"+ds),fbGet("gg3-"+st.id+"-prods")]);const sal=(day&&day.sales)||[];const exp=(day&&day.expenses)||[];const pc=(day&&day.pc)||0;const pp=(prods&&prods.pp)||50;const ca=sal.reduce((s,x)=>s+x.total,0)+pc*pp;const gaming=sal.reduce((s,x)=>s+montantJeu(x),0);const food=sal.reduce((s,x)=>s+x.total,0)-gaming;const dep=exp.reduce((s,x)=>s+x.amount,0);return{id:st.id,name:st.name,emoji:st.emoji,ca,food,gaming,dep,net:ca-dep,ventes:sal.length};}));setGlobalData(rows);}catch(e){showToast("Erreur chargement",S.red);}setGlobalLoading(false);};
 
   // AUTH
-  const tryLogin=code=>{const emp=empRef.current.find(e=>e.pin===code);if(emp){setUser(emp);setTab("home");setPinErr(false);}else{setPinErr(true);setTimeout(()=>setPinErr(false),1200);}};
+  const tryLogin=(code,qui)=>{const emp=empRef.current.find(e=>e.pin===code&&(!qui||e.id===qui));if(emp){setUser(emp);setTab(emp.role==="employe"?"caisse":"home");setPinErr(false);}else{setPinErr(true);setTimeout(()=>setPinErr(false),1200);}};
   const requirePatron=onSuccess=>{if(user?.role==="patron"||user?.role==="gerant"){onSuccess();return;}setPinModal({onSuccess});};
   const tryPatronModal=code=>{const p=empRef.current.find(e=>(e.role==="patron"||e.role==="gerant")&&code===e.pin);if(p){setPinModal(null);setPinMErr(false);pinModal.onSuccess();}else{setPinMErr(true);setTimeout(()=>setPinMErr(false),1200);}};
 
@@ -451,30 +483,35 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
   const Card=(col=S.border)=>({background:S.card,borderRadius:12,padding:14,border:`1px solid ${col}`,marginBottom:12});
 
   // ══════════════════ LOCK SCREEN ══════════════════
+  if(!user&&storeConfirmed)return <EcranCode emps={emps} boutique={currentStore} changerBoutique={()=>setStoreConfirmed(false)} objectif={dailyGoal} essayer={tryLogin} erreur={pinErr}/>;
   if(!user)return(
     <div style={{background:S.bg,minHeight:"100vh",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:20}}>
-      <div style={{fontSize:52,marginBottom:6}}>🎮</div>
-      <div style={{fontSize:22,fontWeight:800,color:S.gold,marginBottom:2}}>GAME & GAUFRE</div>
+      <img src="/logo-arena.png" alt="Arena Café" style={{width:120,height:120,borderRadius:"50%",border:`5px solid ${S.yellow}`,marginBottom:10}}/>
+      <div style={{fontSize:24,fontFamily:FONT_TITRE,color:S.gold,marginBottom:2}}>Arena Café</div>
    {!storeConfirmed?<div style={{width:"100%",maxWidth:340,marginTop:10}}><div style={{color:S.muted,fontSize:13,textAlign:"center",marginBottom:16}}>Choisissez votre boutique pour continuer</div>{STORES.map(store=><button key={store.id} onClick={()=>{setCurrentStore(store);try{localStorage.setItem("gg3-last-store",store.id);}catch(e){}setStoreConfirmed(true);}} style={{display:"flex",alignItems:"center",gap:12,width:"100%",background:store.id===currentStore.id?S.card2:S.card,border:`2px solid ${store.id===currentStore.id?S.gold:S.border}`,borderRadius:10,padding:"12px 14px",cursor:"pointer",color:S.text,marginBottom:10,textAlign:"left"}}><span style={{fontSize:28}}>{store.emoji}</span><div style={{flex:1}}><div style={{fontSize:13,fontWeight:700,color:store.id===currentStore.id?S.gold:S.text}}>{store.name}</div><div style={{fontSize:10,color:S.muted,marginTop:2}}>{store.id===currentStore.id?"Dernière boutique utilisée":"Appuyez pour sélectionner"}</div></div>{store.id===currentStore.id&&<span style={{color:S.gold,fontSize:18}}>✓</span>}</button>)}</div>:<>
-     <button onClick={()=>setStoreConfirmed(false)} style={{background:S.card,border:`1px solid ${S.border}`,color:S.muted,borderRadius:8,padding:"6px 14px",cursor:"pointer",fontSize:11,marginBottom:20}}>{currentStore.emoji} {currentStore.name} ▾</button>
-     <PinPad onConfirm={tryLogin} error={pinErr}/>
-     <div style={{marginTop:20,display:"flex",flexWrap:"wrap",justifyContent:"center",gap:6}}>{emps.map(e=><div key={e.id} style={{background:S.card,border:`1px solid ${e.role==="patron"?S.gold:e.role==="gerant"?S.blue:S.border}`,borderRadius:8,padding:"4px 10px",fontSize:11,color:e.role==="patron"?S.gold:e.role==="gerant"?S.blue:S.muted}}>{e.role==="patron"?"👑":e.role==="gerant"?"⭐":"👤"} {e.name}</div>)}</div>
      </>}
     </div>
   );
 
   // ══════════════════ MAIN APP ══════════════════
   const isPatron=user.role==="patron",isGerant=user.role==="gerant",isManager=isPatron||isGerant;
+  const onglets=[["home","🏠","Accueil"],["caisse","🛒","Encaissement",Object.keys(sessions).length],["web","🌐","En ligne",webEnAttente],["stocks","📦","Stocks"],["planning","🧮","Planning"],["recettes","📖","Recettes"],...(isPatron?[["couts","💰","Coûts"]]:[]),...(isPatron?[["ia","🤖","Assistant"]]:[]),["bilan","📊","Bilan"],...(isManager?[["historique","📅","Historique"]]:[]),...(isPatron?[["global","🏢","Global"]]:[]),["aide","❓","Aide"],["audit","🔍","Audit"]];
+  const nbClients=sales.length;
   return(
-    <div style={{background:S.bg,minHeight:"100vh",color:S.text,fontFamily:"system-ui,sans-serif",maxWidth:560,margin:"0 auto",paddingBottom:60}} onClick={touch}>
+    <div style={{background:S.bg,minHeight:"100vh",color:S.text,fontFamily:FONT_TEXTE,...(grand?{}:{maxWidth:560,margin:"0 auto",paddingBottom:60})}} onClick={touch}>
       {toast&&<div style={{position:"fixed",top:14,left:"50%",transform:"translateX(-50%)",background:toast.color,color:S.bg,padding:"10px 22px",borderRadius:20,fontWeight:700,fontSize:13,zIndex:999,whiteSpace:"nowrap",boxShadow:"0 4px 20px rgba(0,0,0,.5)"}}>{toast.msg}</div>}
       {pinModal&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.95)",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",zIndex:400,gap:20}}><div style={{color:S.gold,fontWeight:800,fontSize:16}}>🔒 AUTORISATION REQUISE</div><PinPad onConfirm={tryPatronModal} error={pinMErr}/><button onClick={()=>setPinModal(null)} style={{...Btn(S.card2,S.muted),border:`1px solid ${S.border}`}}>Annuler</button></div>}
 
       {/* TICKET MODAL */}
-      {pendingTicket&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.95)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:300,padding:16}}><Ticket items={pendingTicket.items} total={pendingTicket.total} storeName={currentStore.name} employeeName={user.name} ticketNo={ticketNo} onPrint={confirmSaleAfterPrint} onCancel={()=>setPendingTicket(null)} onSkip={pay=>{confirmSaleAfterPrint(pay);addAudit("SANS TICKET","vente validée sans impression");}}/></div>}
+      {pendingTicket&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.8)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:300,padding:16}}><Ticket items={pendingTicket.items} total={pendingTicket.total} storeName={currentStore.name} employeeName={user.name} ticketNo={ticketNo} onPrint={confirmSaleAfterPrint} onCancel={()=>setPendingTicket(null)} onSkip={pay=>{confirmSaleAfterPrint(pay);addAudit("SANS TICKET","vente validée sans impression");}}/></div>}
+
+      {grand&&<NavLaterale onglets={onglets.map(o=>o[0]==="caisse"?["caisse","🛒","Caisse",o[3]]:o)} actif={tab} choisir={id=>{setTab(id);touch();}} quitter={()=>setUser(null)}/>}
+      <div style={grand?{marginLeft:104,display:"flex",alignItems:"flex-start",minHeight:"100vh"}:undefined}>
+      <div style={grand?{flex:1,minWidth:0,...(tab==="caisse"?{}:{maxWidth:1000,margin:"0 auto",paddingBottom:40})}:undefined}>
+      {grand&&<EnTeteGrand user={user} boutique={currentStore} changerBoutique={()=>setStoreModal(true)} ca={totalCA} objectif={dailyGoal} pct={goalPct} sousTitre={nbClients?`Déjà ${nbClients} vente${nbClients>1?"s":""} aujourd'hui`:"Première vente de la journée ?"}/>}
 
       {/* HEADER */}
-      <div style={{background:S.card,padding:"11px 16px",borderBottom:`3px solid ${S.gold}`,display:"flex",justifyContent:"space-between",alignItems:"center",position:"sticky",top:0,zIndex:100}}>
+      {!grand&&<div style={{background:S.card,padding:"11px 16px",borderBottom:`3px solid ${S.gold}`,display:"flex",justifyContent:"space-between",alignItems:"center",position:"sticky",top:0,zIndex:100}}>
         <div>
           <div style={{display:"flex",alignItems:"center",gap:6}}>
             <div style={{fontSize:14,fontWeight:800,color:S.gold}}>🎮 G&G</div>
@@ -489,17 +526,17 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
           </div>
           <button onClick={()=>setUser(null)} style={{background:S.card3,border:`1px solid ${S.border}`,color:S.muted,borderRadius:8,padding:"6px 10px",cursor:"pointer",fontSize:11}}>🔒</button>
         </div>
-      </div>
+      </div>}
 
       {/* TABS */}
-      <div style={{display:"flex",flexWrap:"wrap",gap:4,padding:"6px 6px",background:S.card,borderBottom:`1px solid ${S.border}`}}>
-        {[["home","🏠","Accueil"],["caisse","🛒","Encaissement",Object.keys(sessions).length],["web","🌐","En ligne",webEnAttente],["stocks","📦","Stocks"],["planning","🧮","Planning"],["recettes","📖","Recettes"],...(isPatron?[["couts","💰","Coûts"]]:[]),...(isPatron?[["ia","🤖","Assistant"]]:[]),["bilan","📊","Bilan"],...(isManager?[["historique","📅","Historique"]]:[]),...(isPatron?[["global","🏢","Global"]]:[]),["aide","❓","Aide"],["audit","🔍","Audit"]].map(([id,ic,nom,badge])=>(
+      {!grand&&<div style={{display:"flex",flexWrap:"wrap",gap:4,padding:"6px 6px",background:S.card,borderBottom:`1px solid ${S.border}`}}>
+        {onglets.map(([id,ic,nom,badge])=>(
           <button key={id} style={T(tab===id)} onClick={()=>{setTab(id);touch();}}>
             <span style={{fontSize:24,lineHeight:1,position:"relative"}}>{ic}{badge>0&&<span style={{position:"absolute",top:-6,right:-12,background:S.red,color:"#fff",fontSize:11,fontWeight:800,borderRadius:10,padding:"1px 5px"}}>{badge}</span>}</span>
             <span style={{fontSize:12}}>{nom}</span>
           </button>
         ))}
-      </div>
+      </div>}
 
       {/* ══ HOME ══ */}
       {tab==="home"&&<div style={{padding:14}}>
@@ -514,7 +551,7 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
             <div style={{fontWeight:700,color:S.purple,fontSize:12}}>🤖 ANALYSE IA</div>
             <button onClick={generateInsight} disabled={insightLoading} style={{...Btn(S.purple,"#fff"),fontSize:11,padding:"5px 10px",opacity:insightLoading?0.5:1}}>{insightLoading?"⏳":"↺ Actualiser"}</button>
           </div>
-          {insightLoading?<div style={{color:S.muted,fontSize:12,textAlign:"center",padding:8}}>⏳ Analyse...</div>:aiInsight?<div style={{fontSize:12,color:"#ddd",lineHeight:1.7,whiteSpace:"pre-wrap"}}>{aiInsight}</div>:<div style={{fontSize:12,color:S.muted}}>Appuyez Actualiser pour une analyse personnalisée de votre journée.</div>}
+          {insightLoading?<div style={{color:S.muted,fontSize:12,textAlign:"center",padding:8}}>⏳ Analyse...</div>:aiInsight?<div style={{fontSize:12,color:S.muted,lineHeight:1.7,whiteSpace:"pre-wrap"}}>{aiInsight}</div>:<div style={{fontSize:12,color:S.muted}}>Appuyez Actualiser pour une analyse personnalisée de votre journée.</div>}
         </div>
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:12}}>
           {[{l:"CA DU JOUR",v:fmt(totalCA),c:S.green,sub:`${goalPct}% obj.`},...(isManager?[{l:"BÉNÉFICE NET",v:fmt(netProfit),c:netProfit>=0?S.green:S.red,sub:`Dép. ${fmt(totalExpenses)}`}]:[]),{l:"FOOD",v:fmt(totalFood),c:S.gold,sub:`${sales.filter(s=>s.total>montantJeu(s)).length} ventes`},{l:"GAMING",v:fmt(totalGaming),c:S.blue,sub:`${doneSess.length} sessions`}].map(c=>(<div key={c.l} style={Card()}><div style={{fontSize:9,color:S.muted,letterSpacing:1,marginBottom:4}}>{c.l}</div><div style={{fontSize:16,fontWeight:800,color:c.c}}>{c.v}</div><div style={{fontSize:10,color:S.muted,marginTop:2}}>{c.sub}</div></div>))}
@@ -533,7 +570,7 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
           <div style={{height:12,background:S.card2,borderRadius:6,marginBottom:6,overflow:"hidden"}}><div style={{width:`${goalPct}%`,height:"100%",background:`linear-gradient(90deg,${goalPct>=100?S.green:goalPct>=70?S.gold:S.orange},${goalPct>=100?"#00ff9d":goalPct>=70?"#ffed4a":"#ff9500"})`,borderRadius:6,transition:"width .5s",display:"flex",alignItems:"center",justifyContent:"flex-end",paddingRight:4}}>{goalPct>=15&&<span style={{fontSize:9,fontWeight:700,color:S.bg}}>{goalPct}%</span>}</div></div>
           <div style={{fontSize:11,color:S.muted}}>{goalPct>=100?<span style={{color:S.green,fontWeight:700}}>🎉 Objectif atteint !</span>:<span>Manque <strong style={{color:S.gold}}>{fmt(dailyGoal-totalCA)}</strong></span>}</div>
         </div>
-        {(lossAlerts.length>0||ingAlerts.length>0)&&<div style={{...Card(S.red),cursor:"pointer"}} onClick={()=>setTab("stocks")}><div style={{color:S.red,fontWeight:700,fontSize:12,marginBottom:6}}>🚨 {lossAlerts.length+ingAlerts.length} ALERTE(S)</div>{lossAlerts.map(p=><div key={p.id} style={{fontSize:11,color:"#ffaaaa",marginBottom:2}}>{p.emoji} {p.name}: {lossQty(p.id)} manquant(s) — {fmt(lossQty(p.id)*p.price)}</div>)}</div>}
+        {(lossAlerts.length>0||ingAlerts.length>0)&&<div style={{...Card(S.red),cursor:"pointer"}} onClick={()=>setTab("stocks")}><div style={{color:S.red,fontWeight:700,fontSize:12,marginBottom:6}}>🚨 {lossAlerts.length+ingAlerts.length} ALERTE(S)</div>{lossAlerts.map(p=><div key={p.id} style={{fontSize:11,color:S.red,marginBottom:2}}>{p.emoji} {p.name}: {lossQty(p.id)} manquant(s) — {fmt(lossQty(p.id)*p.price)}</div>)}</div>}
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
           {[{t:"caisse",i:"🛒",l:"Encaissement",c:S.gold,s:`Ticket #${ticketNo}`},{t:"jeux",i:"🎮",l:"PlayStation",c:S.green,s:Object.keys(sessions).length>0?`${Object.keys(sessions).length} en cours`:"Libre"},{t:"aide",i:"❓",l:"Guide Employé",c:S.teal,s:"Comment utiliser"},...(isPatron?[{t:"ia",i:"🤖",l:"Assistant IA",c:S.purple,s:"Conseils & alertes"}]:[{t:"stocks",i:"📦",l:"Stocks",c:S.purple,s:"Ingrédients"}])].map(r=>(
             <button key={r.t} onClick={()=>{if(r.t==="jeux"){setCTab("jeux");setTab("caisse");}else setTab(r.t);}} style={{...Card(r.c),cursor:"pointer",textAlign:"center",padding:"14px 10px",border:`2px solid ${r.c}`}}><div style={{fontSize:26}}>{r.i}</div><div style={{fontSize:12,fontWeight:700,color:r.c,marginTop:4}}>{r.l}</div><div style={{fontSize:10,color:S.muted}}>{r.s}</div></button>
@@ -542,20 +579,20 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
       </div>}
 
       {/* ══ CAISSE ══ */}
-      {tab==="caisse"&&<div style={{padding:14}}>
-        <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:6,marginBottom:12}}>
+      {tab==="caisse"&&<div style={{padding:grand?"0 22px 22px":14}}>
+        {grand?<ChipsRubriques actif={cTab} choisir={id=>{setCTab(id);touch();}} nbConsoles={Object.keys(sessions).length}/>:<div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:6,marginBottom:12}}>
           {[["formules","🥪","Sandwichs"],["menuCrepes","🧇","Crêpes"],["menuPoulet","🍗","Poulet"],["menuFastFood","🍔","Fast-food"],["menuBoissons","☕","Boissons"],["jeux","🎮","PlayStation"+(Object.keys(sessions).length>0?` (${Object.keys(sessions).length})`:"")],["snacks","🥞","Autres"]].map(([id,ic,nom])=>{const on=cTab===id||(id==="snacks"&&cTab==="boissons");return(
             <button key={id} onClick={()=>{setCTab(id);touch();}} style={{background:on?S.gold:S.card2,color:on?S.bg:S.text,border:`1px solid ${on?S.gold:S.border}`,borderRadius:10,padding:"10px 4px",cursor:"pointer",fontWeight:700,fontSize:13,display:"flex",flexDirection:"column",alignItems:"center",gap:3}}><span style={{fontSize:22}}>{ic}</span>{nom}</button>);})}
-        </div>
+        </div>}
         {cTab==="jeux"?<>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:12}}>
+        <div style={{display:"grid",gridTemplateColumns:grand?"repeat(auto-fill,minmax(260px,1fr))":"1fr 1fr",gap:grand?14:10,marginBottom:12}}>
           {stations.map(st=>{const ses=sessions[st.id];const active=!!ses;return(
-            <div key={st.id} style={{background:active?"#051505":S.card,border:`2px solid ${active?S.green:S.border}`,borderRadius:12,padding:12}}>
+            <div key={st.id} style={{background:active?"#0F2A1A":S.card,border:`${grand?3:2}px solid ${active?S.green:S.border}`,borderRadius:grand?22:12,padding:grand?18:12,boxShadow:grand?`0 3px 0 ${S.border}`:"none"}}>
               <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}><span style={{fontSize:20}}>{st.emoji}</span>{active&&<div style={{background:S.green,color:S.bg,fontSize:9,fontWeight:700,padding:"2px 7px",borderRadius:10}}>EN JEU</div>}</div>
-              <div style={{fontSize:11,fontWeight:700,color:active?S.green:S.text,marginBottom:2}}>{st.name}</div>
+              <div style={{fontSize:grand?20:11,fontFamily:grand?FONT_TITRE:undefined,fontWeight:700,color:active?S.green:S.text,marginBottom:2}}>{st.name}</div>
               <div style={{fontSize:10,color:S.muted,marginBottom:8}}>1J {fmt(st.rate1)} • 2J {fmt(st.rate2)}/30min</div>
-              {active?<><div style={{fontFamily:"monospace",fontSize:26,fontWeight:800,color:S.green}}>{elapsed(ses.start)}</div><div style={{fontSize:11,color:S.muted,margin:"2px 0 10px"}}>{ses.players}J • {fmt(liveCost(ses,st))}</div><button onClick={()=>stopSess(st.id)} style={{...Btn(S.red),width:"100%",fontSize:12,padding:"10px"}}>⏹ Stop & Encaisser</button></>
-              :<div style={{display:"flex",gap:6}}><button onClick={()=>startSess(st.id,1)} style={{...Btn(S.green),flex:1,fontSize:11,padding:"9px 4px"}}>▶ 1J</button><button onClick={()=>startSess(st.id,2)} style={{...Btn(S.blue),flex:1,fontSize:11,padding:"9px 4px"}}>▶ 2J</button></div>}
+              {active?<><div style={{fontFamily:FONT_PRIX,fontSize:grand?56:28,color:S.green,lineHeight:1.1}}>{elapsed(ses.start)}</div><div style={{fontSize:11,color:S.muted,margin:"2px 0 10px"}}>{ses.players}J • {fmt(liveCost(ses,st))}</div><button onClick={()=>stopSess(st.id)} style={{...Btn(S.red,"#fff"),width:"100%",fontSize:grand?17:12,padding:grand?"18px 10px":"10px",borderRadius:grand?16:8}}>⏹ Stop & Encaisser</button></>
+              :<div style={{display:"flex",gap:6}}><button onClick={()=>startSess(st.id,1)} style={{...Btn(S.green,"#fff"),flex:1,fontSize:grand?17:11,padding:grand?"18px 4px":"9px 4px",borderRadius:grand?16:8}}>▶ {grand?"1 joueur":"1J"}</button><button onClick={()=>startSess(st.id,2)} style={{...Btn(S.blue,"#fff"),flex:1,fontSize:grand?17:11,padding:grand?"18px 4px":"9px 4px",borderRadius:grand?16:8}}>▶ {grand?"2 joueurs":"2J"}</button></div>}
               {isManager&&<div style={{display:"flex",gap:4,marginTop:6}}>
                 <button onClick={()=>setEditStation({...st})} style={{flex:1,background:S.card3,border:`1px solid ${S.blue}`,color:S.blue,borderRadius:6,padding:"4px 0",cursor:"pointer",fontSize:10}}>✏️ Modifier</button>
                 <button onClick={()=>{if(!window.confirm("Supprimer "+st.name+"?"))return;const ns=stations.filter(x=>x.id!==st.id);setStations(ns);saveProds(boissons,snacks,ingredients,recipes,ns,photoPrice,dailyGoal,ticketNo);addAudit("SUPPR CONSOLE",st.name);showToast("✓ Supprimé",S.red);}} style={{flex:1,background:S.card3,border:`1px solid ${S.red}`,color:S.red,borderRadius:6,padding:"4px 0",cursor:"pointer",fontSize:10}}>🗑 Supprimer</button>
@@ -564,7 +601,7 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
         </div>
         {isManager&&<button onClick={()=>setAddStationModal(true)} style={{width:"100%",background:"transparent",border:`2px dashed ${S.gold}`,borderRadius:10,padding:"9px",cursor:"pointer",color:S.gold,fontWeight:700,fontSize:13,marginBottom:12}}>＋ Ajouter une console / un poste</button>}
         </>:<>
-        {cTab==="formules"||cTab==="menuCrepes"||cTab==="menuPoulet"||cTab==="menuFastFood"||cTab==="menuBoissons"?<Suspense fallback={<div style={{color:S.muted,padding:10}}>Chargement du menu…</div>}><MenuCaisse vue={cTab==="formules"?"formules":cTab==="menuCrepes"?"crepes":cTab==="menuPoulet"?"poulet":cTab==="menuFastFood"?"fastfood":"boissons"} S={S} Btn={Btn} ajouter={l=>{ajouterLigne(l);showToast(`＋ ${l.name}`);}}/></Suspense>:<>
+        {cTab==="formules"||cTab==="menuCrepes"||cTab==="menuPoulet"||cTab==="menuFastFood"||cTab==="menuBoissons"?<Suspense fallback={<div style={{color:S.muted,padding:10}}>Chargement du menu…</div>}><MenuCaisse grand={grand} vue={cTab==="formules"?"formules":cTab==="menuCrepes"?"crepes":cTab==="menuPoulet"?"poulet":cTab==="menuFastFood"?"fastfood":"boissons"} S={S} Btn={Btn} ajouter={l=>{ajouterLigne(l);showToast(`＋ ${l.name}`);}}/></Suspense>:<>
         <div style={{display:"flex",gap:8,marginBottom:10}}><button style={Sub(cTab==="boissons")} onClick={()=>setCTab("boissons")}>Anciennes boissons</button><button style={Sub(cTab==="snacks")} onClick={()=>setCTab("snacks")}>Snacks / gaufres</button></div>
         <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:8,marginBottom:12}}>
           {(cTab==="boissons"?boissons:snacks).map(p=>(
@@ -586,7 +623,7 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
         {isManager&&<button onClick={()=>setAddProdCat(cTab)} style={{width:"100%",background:"transparent",border:`2px dashed ${S.gold}`,borderRadius:10,padding:"8px",cursor:"pointer",color:S.gold,fontWeight:700,fontSize:12,marginBottom:8}}>＋ Ajouter {cTab==="boissons"?"une boisson":"un snack"}</button>}
         </>}
         </>}
-        {cart.length>0?<div style={Card()}>
+        {grand?null:cart.length>0?<div style={Card()}>
           <div style={{fontWeight:700,color:S.gold,marginBottom:10,fontSize:12,letterSpacing:1}}>🛒 PANIER — Ticket #{ticketNo}</div>
           {cart.map(item=><div key={item.id} style={{display:"flex",alignItems:"center",gap:6,marginBottom:8}}><span style={{fontSize:15}}>{item.emoji}</span><div style={{flex:1,fontSize:12}}>{item.name}</div><button onClick={()=>updQty(item.id,-1)} style={{background:S.card3,border:`1px solid ${S.border}`,color:S.text,width:30,height:30,borderRadius:8,cursor:"pointer",fontSize:16}}>−</button><span style={{fontSize:14,fontWeight:700,minWidth:20,textAlign:"center"}}>{item.qty}</span><button disabled={item.cat==="gaming"} onClick={()=>updQty(item.id,+1)} style={{opacity:item.cat==="gaming"?.3:1,background:S.card3,border:`1px solid ${S.border}`,color:S.text,width:30,height:30,borderRadius:8,cursor:"pointer",fontSize:16}}>+</button><div style={{minWidth:68,textAlign:"right",fontSize:12,fontWeight:700}}>{fmt(item.price*item.qty)}</div><button onClick={()=>updQty(item.id,-99)} style={{background:"transparent",border:"none",color:S.muted,cursor:"pointer",fontSize:16}}>✕</button></div>)}
           <div style={{borderTop:`1px solid ${S.border}`,marginTop:10,paddingTop:10,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
@@ -622,9 +659,9 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
               {scanLoading&&scanTarget==="verif"?"⏳ Lecture...":"📸 Scanner stock soir"}
             </button>
           </div>
-          <div style={{background:"#0a0d1a",border:`1px solid ${S.blue}`,borderRadius:10,padding:10,marginBottom:12,fontSize:11,color:"#aaa"}}>🌾 Stock matin dans l'unité de chaque produit. Chaque vente de la carte retire automatiquement les ingrédients de sa recette (💰 Coûts).</div>
-          {sortiesMenu.nonRelies.length>0&&<div style={{background:"#1a1200",border:`1px solid ${S.orange}`,borderRadius:10,padding:10,marginBottom:12,fontSize:11,color:"#ffcc80"}}>⚠️ Vendus aujourd'hui sans recette (le stock ne baisse pas) : {sortiesMenu.nonRelies.map(x=>`${x.nom} ×${x.qte}`).join(", ")}{isPatron?" — ajoute leur recette dans 💰 Coûts.":""}</div>}
-          {ingredients.map(ing=>{const s=ingStock[ing.id]||{};const used=ingUsed(ing.id);const rem=ingRem(ing.id);const al=ingAlert(ing.id);return(<div key={ing.id} style={{background:al?"#1a0000":S.card,border:`1px solid ${al?S.red:S.border}`,borderRadius:10,padding:12,marginBottom:8}}>
+          <div style={{background:"#111E2E",border:`1px solid ${S.blue}`,borderRadius:10,padding:10,marginBottom:12,fontSize:11,color:S.muted}}>🌾 Stock matin dans l'unité de chaque produit. Chaque vente de la carte retire automatiquement les ingrédients de sa recette (💰 Coûts).</div>
+          {sortiesMenu.nonRelies.length>0&&<div style={{background:"#2A2208",border:`1px solid ${S.orange}`,borderRadius:10,padding:10,marginBottom:12,fontSize:11,color:S.orange}}>⚠️ Vendus aujourd'hui sans recette (le stock ne baisse pas) : {sortiesMenu.nonRelies.map(x=>`${x.nom} ×${x.qte}`).join(", ")}{isPatron?" — ajoute leur recette dans 💰 Coûts.":""}</div>}
+          {ingredients.map(ing=>{const s=ingStock[ing.id]||{};const used=ingUsed(ing.id);const rem=ingRem(ing.id);const al=ingAlert(ing.id);return(<div key={ing.id} style={{background:al?"#2E1412":S.card,border:`1px solid ${al?S.red:S.border}`,borderRadius:10,padding:12,marginBottom:8}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6}}>
               <span style={{fontSize:13,fontWeight:700}}>{ing.emoji} {ing.name}</span>
               <div style={{display:"flex",gap:4,alignItems:"center"}}>
@@ -649,14 +686,14 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
           {manualExits.length>0&&<div style={Card()}><div style={{fontWeight:700,color:S.gold,marginBottom:8,fontSize:11,letterSpacing:1}}>SORTIES MANUELLES DU JOUR</div>{[...manualExits].reverse().map(m=><div key={m.id} style={{display:"flex",justifyContent:"space-between",padding:"5px 0",borderBottom:`1px solid ${S.border}`,fontSize:11}}><div><span style={{color:S.muted}}>{m.time} </span>{m.ingEmoji}{m.ingName}{m.note?` (${m.note})`:""}</div><div style={{display:"flex",alignItems:"center",gap:6}}><span style={{color:S.red,fontWeight:700}}>-{fmtQ(m.qty,m.unit)}</span><button onClick={()=>{const ne=manualExits.filter(x=>x.id!==m.id);setManualExits(ne);saveDay({manualExits:ne});showToast("✓ Supprimé",S.red);}} style={{background:"transparent",border:`1px solid ${S.red}`,color:S.red,borderRadius:4,padding:"1px 5px",cursor:"pointer",fontSize:10}}>🗑</button></div></div>)}</div>}{purchases.length>0&&<div style={Card()}><div style={{fontWeight:700,color:S.gold,marginBottom:8,fontSize:11,letterSpacing:1}}>ACHATS DU JOUR</div>{[...purchases].reverse().map(p=><div key={p.id} style={{display:"flex",justifyContent:"space-between",padding:"5px 0",borderBottom:`1px solid ${S.border}`,fontSize:11}}><div><span style={{color:S.muted}}>{p.time} </span>{p.ingEmoji}{p.ingName}{p.note?` (${p.note})`:""}</div><div style={{display:"flex",alignItems:"center",gap:6}}><span style={{color:S.green,fontWeight:700}}>+{fmtQ(p.qty,p.unit)}</span><span style={{color:S.muted}}>{fmt(p.cost)}</span><button onClick={()=>{const np=purchases.filter(x=>x.id!==p.id);setPurchases(np);saveDay({purchases:np});const ni=ingredients.map(x=>x.id===p.ingId?{...x,unitCost:p.prevUnitCost}:x);setIngredients(ni);saveProds(boissons,snacks,ni,recipes,stations,photoPrice,dailyGoal,ticketNo);showToast("✓ Supprimé",S.red);}} style={{background:"transparent",border:`1px solid ${S.red}`,color:S.red,borderRadius:4,padding:"1px 5px",cursor:"pointer",fontSize:10}}>🗑</button></div></div>)}<div style={{display:"flex",justifyContent:"space-between",marginTop:8,paddingTop:8,borderTop:`1px solid ${S.border}`,fontWeight:700}}><span>Total</span><span style={{color:S.green}}>{fmt(totalPurchasesCost)}</span></div></div>}
         </div>}
         {stSub==="prod"&&<div>
-          <div style={{background:"#0d1a0d",border:`1px solid ${S.green}`,borderRadius:10,padding:10,marginBottom:12,fontSize:11,color:"#aaa"}}>🍳 Enregistrez chaque fabrication. Ingrédients déduits automatiquement.</div>
+          <div style={{background:"#0F2A1A",border:`1px solid ${S.green}`,borderRadius:10,padding:10,marginBottom:12,fontSize:11,color:S.muted}}>🍳 Enregistrez chaque fabrication. Ingrédients déduits automatiquement.</div>
           {snacks.map(p=>{const rec=recipes.find(r=>r.snackId===p.id);return(<div key={p.id} style={Card()}><div style={{display:"flex",alignItems:"center",gap:10}}><div style={{fontSize:24}}>{p.emoji}</div><div style={{flex:1}}><div style={{fontSize:13,fontWeight:700}}>{p.name}</div><div style={{fontSize:10,color:S.muted,marginTop:2}}>{rec?rec.ingredients.map(ri=>{const ing=ingredients.find(i=>i.id===ri.id);return ing?`${fmtQ(ri.qty,ing.unit)} ${ing.name}`:""}).filter(Boolean).join(" • "):"Pas de recette"}</div><div style={{fontSize:11,color:S.green,marginTop:2}}>Fab: <strong>{prodQtyFn(p.id)}</strong> | Vendu: <strong>{soldQty(p.id)}</strong> | Rest: <strong>{remQty(p.id)}</strong></div>{isManager&&<div style={{fontSize:10,color:S.muted,marginTop:2}}>Coût: <strong style={{color:S.orange}}>{fmt(recipeCost(rec))}</strong> | Marge: <strong style={{color:(p.price-recipeCost(rec))>=0?S.green:S.red}}>{fmt(p.price-recipeCost(rec))}</strong></div>}</div><div style={{display:"flex",gap:4,alignItems:"center"}}><button onClick={()=>{setProdModal(p);setProdQtyVal("");}} style={{...Btn(S.green),fontSize:12,padding:"8px 12px"}}>🍳</button>{isManager&&<div style={{display:"flex",gap:4}}><button onClick={()=>setEditProd({...p,cat:"snacks"})} style={{background:S.card3,border:`1px solid ${S.blue}`,color:S.blue,borderRadius:6,padding:"6px 8px",cursor:"pointer",fontSize:11}}>✏️</button><button onClick={()=>{if(!window.confirm("Supprimer "+p.name+"?"))return;const ns=snacks.filter(x=>x.id!==p.id);setSnacks(ns);saveProds(boissons,ns,ingredients,recipes,stations,photoPrice,dailyGoal,ticketNo);addAudit("SUPPR",p.name);showToast("✓ Supprimé",S.red);}} style={{background:S.card3,border:`1px solid ${S.red}`,color:S.red,borderRadius:6,padding:"6px 8px",cursor:"pointer",fontSize:11}}>🗑</button></div>}</div></div></div>);})}
           {isManager&&<button onClick={()=>setAddProdCat("snacks")} style={{width:"100%",background:"transparent",border:`2px dashed ${S.green}`,borderRadius:10,padding:"8px",cursor:"pointer",color:S.green,fontWeight:700,fontSize:12,marginBottom:8}}>＋ Ajouter un produit</button>}
           {productions.length>0&&<div style={Card()}><div style={{fontWeight:700,color:S.gold,marginBottom:8,fontSize:11,letterSpacing:1}}>PRODUCTIONS DU JOUR</div>{[...productions].reverse().map(p=><div key={p.id} style={{display:"flex",justifyContent:"space-between",padding:"5px 0",borderBottom:`1px solid ${S.border}`,fontSize:11}}><div><span style={{color:S.muted}}>{p.time} </span>{p.snackEmoji}{p.snackName}</div><div style={{display:"flex",alignItems:"center",gap:6}}><span style={{color:S.green,fontWeight:700}}>× {p.qty}</span><button onClick={()=>{const np=productions.filter(x=>x.id!==p.id);setProductions(np);saveDay({productions:np});showToast("✓ Supprimé",S.red);}} style={{background:"transparent",border:`1px solid ${S.red}`,color:S.red,borderRadius:4,padding:"1px 5px",cursor:"pointer",fontSize:10}}>🗑</button></div></div>)}</div>}
         </div>}
         {stSub==="finis"&&<div>
-          <div style={{background:"#0d0a1a",border:`1px solid ${S.purple}`,borderRadius:10,padding:10,marginBottom:12,fontSize:11,color:"#aaa"}}>📊 Fabriqué − Vendu = Restant. Comptez pour détecter pertes/vols.</div>
-          {snacks.map(p=>{const prod=prodQtyFn(p.id);const sold=soldQty(p.id);const rem=remQty(p.id);const loss=lossQty(p.id);return(<div key={p.id} style={{background:loss!==null&&loss>0?"#1a0000":S.card,border:`1px solid ${loss!==null&&loss>0?S.red:S.border}`,borderRadius:10,padding:12,marginBottom:8}}>
+          <div style={{background:"#1B1530",border:`1px solid ${S.purple}`,borderRadius:10,padding:10,marginBottom:12,fontSize:11,color:S.muted}}>📊 Fabriqué − Vendu = Restant. Comptez pour détecter pertes/vols.</div>
+          {snacks.map(p=>{const prod=prodQtyFn(p.id);const sold=soldQty(p.id);const rem=remQty(p.id);const loss=lossQty(p.id);return(<div key={p.id} style={{background:loss!==null&&loss>0?"#2E1412":S.card,border:`1px solid ${loss!==null&&loss>0?S.red:S.border}`,borderRadius:10,padding:12,marginBottom:8}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}><div style={{display:"flex",gap:6,alignItems:"center"}}><span style={{fontSize:13,fontWeight:700}}>{p.emoji} {p.name}</span>{loss!==null&&loss>0&&<span style={{background:S.red,color:"#fff",fontSize:10,fontWeight:700,padding:"2px 8px",borderRadius:10}}>🚨 -{loss}</span>}{loss===0&&finPhys[p.id]!=null&&<span style={{background:S.green,color:S.bg,fontSize:10,fontWeight:700,padding:"2px 8px",borderRadius:10}}>✓ OK</span>}</div>{isManager&&<div style={{display:"flex",gap:4}}><button onClick={()=>setEditProd({...p,cat:"snacks"})} style={{background:S.card3,border:`1px solid ${S.blue}`,color:S.blue,borderRadius:5,padding:"2px 6px",cursor:"pointer",fontSize:10}}>✏️</button><button onClick={()=>{if(!window.confirm("Supprimer "+p.name+"?"))return;const ns=snacks.filter(x=>x.id!==p.id);setSnacks(ns);saveProds(boissons,ns,ingredients,recipes,stations,photoPrice,dailyGoal,ticketNo);addAudit("SUPPR",p.name);showToast("✓ Supprimé",S.red);}} style={{background:S.card3,border:`1px solid ${S.red}`,color:S.red,borderRadius:5,padding:"2px 6px",cursor:"pointer",fontSize:10}}>🗑</button></div>}</div>
             <div style={{display:"flex",gap:8,marginBottom:8}}>{[{l:"Fabriqués",v:prod,c:S.blue},{l:"Vendus",v:sold,c:S.orange},{l:"Restant",v:rem,c:S.green}].map(x=><div key={x.l} style={{flex:1,textAlign:"center",background:S.card2,borderRadius:8,padding:"6px 4px"}}><div style={{fontSize:9,color:S.muted}}>{x.l}</div><div style={{fontSize:16,fontWeight:800,color:x.c}}>{x.v}</div></div>)}</div>
             <input type="number" value={finPhys[p.id]??""} placeholder={`Compter les ${p.name}s restants...`} onChange={e=>{const nf={...finPhys,[p.id]:Number(e.target.value)||0};setFinPhys(nf);saveDay({finPhys:nf});}} style={{...Inp(),padding:"7px 10px",fontSize:13}}/>
@@ -665,21 +702,21 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
                   {isManager&&<button onClick={()=>setAddProdCat("snacks")} style={{width:"100%",background:"transparent",border:`2px dashed ${S.purple}`,borderRadius:10,padding:"8px",cursor:"pointer",color:S.purple,fontWeight:700,fontSize:12,marginTop:4}}>＋ Ajouter un produit fini</button>}
         </div>}
         {stSub==="verif"&&<div>
-          {ingredients.map(ing=>{const th=ingRem(ing.id);const al=ingAlert(ing.id);return(<div key={ing.id} style={{background:al?"#1a0000":S.card,border:`1px solid ${al?S.red:S.border}`,borderRadius:10,padding:10,marginBottom:8}}>
+          {ingredients.map(ing=>{const th=ingRem(ing.id);const al=ingAlert(ing.id);return(<div key={ing.id} style={{background:al?"#2E1412":S.card,border:`1px solid ${al?S.red:S.border}`,borderRadius:10,padding:10,marginBottom:8}}>
             <div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}><span style={{fontSize:12,fontWeight:600}}>{ing.emoji} {ing.name}</span><span style={{fontSize:11,color:S.blue}}>Théo: <strong>{fmtQ(th,ing.unit)}</strong></span></div>
             <div style={{display:"flex",alignItems:"center",gap:8}}>
               <input type="number" step="0.001" value={ingPhys[ing.id]??""} placeholder={`Peser (${ing.unit})...`} onChange={e=>setIngPhysVal(ing.id,e.target.value)} style={{...Inp("130px"),padding:"7px 10px",fontSize:13}}/>
               {al&&<div style={{flex:1,background:S.red,color:"#fff",borderRadius:8,padding:"6px 8px",fontSize:11,fontWeight:700}}>{al.diff>0?`⚠️ MANQUE ${fmtQ(al.diff,ing.unit)}`:`➕ SURPLUS`}</div>}
-              {!al&&ingPhys[ing.id]!=null&&<div style={{flex:1,background:"#0d1a0d",color:S.green,borderRadius:8,padding:"6px 8px",fontSize:11,fontWeight:700}}>✓ OK</div>}
+              {!al&&ingPhys[ing.id]!=null&&<div style={{flex:1,background:"#0F2A1A",color:S.green,borderRadius:8,padding:"6px 8px",fontSize:11,fontWeight:700}}>✓ OK</div>}
             </div>
           </div>);})}
-          {ingAlerts.length>0&&<div style={{background:"#1a0000",border:`1px solid ${S.red}`,borderRadius:12,padding:12,marginTop:8}}><div style={{fontWeight:700,color:S.red,marginBottom:6,fontSize:12}}>🚨 {ingAlerts.length} ÉCART(S)</div>{ingAlerts.map(i=>{const a=ingAlert(i.id);return<div key={i.id} style={{fontSize:11,color:"#ffaaaa",marginBottom:3}}>{i.emoji} {i.name} → Manque {fmtQ(a.diff,i.unit)} — {fmt(a.diff*i.unitCost)}</div>;})} <div style={{marginTop:6,fontSize:12,fontWeight:700,color:S.red,borderTop:`1px solid ${S.red}`,paddingTop:6}}>Perte totale: {fmt(ingAlerts.reduce((s,i)=>{const a=ingAlert(i.id);return s+a.diff*i.unitCost;},0))}</div></div>}
+          {ingAlerts.length>0&&<div style={{background:"#2E1412",border:`1px solid ${S.red}`,borderRadius:12,padding:12,marginTop:8}}><div style={{fontWeight:700,color:S.red,marginBottom:6,fontSize:12}}>🚨 {ingAlerts.length} ÉCART(S)</div>{ingAlerts.map(i=>{const a=ingAlert(i.id);return<div key={i.id} style={{fontSize:11,color:S.red,marginBottom:3}}>{i.emoji} {i.name} → Manque {fmtQ(a.diff,i.unit)} — {fmt(a.diff*i.unitCost)}</div>;})} <div style={{marginTop:6,fontSize:12,fontWeight:700,color:S.red,borderTop:`1px solid ${S.red}`,paddingTop:6}}>Perte totale: {fmt(ingAlerts.reduce((s,i)=>{const a=ingAlert(i.id);return s+a.diff*i.unitCost;},0))}</div></div>}
         </div>}
       </div>}
 
       {/* ══ PLANNING ══ */}
       {tab==="planning"&&<div style={{padding:14}}>
-        <div style={{background:"#0a0d1a",border:`1px solid ${S.blue}`,borderRadius:10,padding:12,marginBottom:14,fontSize:12,color:"#aaa",lineHeight:1.6}}>🧮 Entrez les quantités à produire. L'outil calcule les ingrédients en KG et votre liste de courses exacte.</div>
+        <div style={{background:"#111E2E",border:`1px solid ${S.blue}`,borderRadius:10,padding:12,marginBottom:14,fontSize:12,color:S.muted,lineHeight:1.6}}>🧮 Entrez les quantités à produire. L'outil calcule les ingrédients en KG et votre liste de courses exacte.</div>
         <button onClick={()=>setEditRec({id:"",emoji:"🍽️",name:"",category:"Crêpes",snackId:"",ingredients:[]})} style={{width:"100%",background:"transparent",border:`2px dashed ${S.orange}`,borderRadius:10,padding:"9px",cursor:"pointer",color:S.orange,fontWeight:700,fontSize:13,marginBottom:12}}>＋ Ajouter une recette</button>
         {[...new Set(recipes.map(r=>r.category))].map(cat=>(
           <div key={cat} style={Card()}>
@@ -708,7 +745,7 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
                 <div style={{display:"flex",justifyContent:"space-between"}}><span style={{fontSize:13,fontWeight:700}}>{ing.name}</span><span style={{fontSize:14,fontWeight:800,color:S.gold}}>{fmtQ(ing.needed,ing.unit)}</span></div>
                 <div style={{display:"flex",gap:8,marginTop:4}}>
                   <div style={{flex:1,background:S.card2,borderRadius:6,padding:"3px 8px",textAlign:"center"}}><div style={{fontSize:9,color:S.muted}}>En stock</div><input type="number" step="0.001" value={planStock[ing.id]||""} placeholder="0" onChange={e=>setPlanStock(p=>({...p,[ing.id]:parseFloat(e.target.value)||0}))} style={{width:"100%",background:"transparent",border:"none",color:S.blue,fontSize:12,fontWeight:700,textAlign:"center",outline:"none"}}/></div>
-                  <div style={{flex:1,background:ing.toBuy>0?"#1a0000":"#0d1a0d",borderRadius:6,padding:"4px 8px",textAlign:"center",border:`1px solid ${ing.toBuy>0?S.red:S.green}`}}><div style={{fontSize:9,color:S.muted}}>À acheter</div><div style={{fontSize:13,fontWeight:800,color:ing.toBuy>0?S.red:S.green}}>{ing.toBuy>0?fmtQ(ing.toBuy,ing.unit):"✓ OK"}</div></div>
+                  <div style={{flex:1,background:ing.toBuy>0?"#2E1412":"#0F2A1A",borderRadius:6,padding:"4px 8px",textAlign:"center",border:`1px solid ${ing.toBuy>0?S.red:S.green}`}}><div style={{fontSize:9,color:S.muted}}>À acheter</div><div style={{fontSize:13,fontWeight:800,color:ing.toBuy>0?S.red:S.green}}>{ing.toBuy>0?fmtQ(ing.toBuy,ing.unit):"✓ OK"}</div></div>
                 </div>
               </div>
             ))}
@@ -730,13 +767,13 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
                   <div style={{display:"flex",alignItems:"center",gap:8}}><span style={{fontSize:22}}>{rec.emoji}</span><span style={{fontSize:13,fontWeight:700}}>{rec.name}</span></div>{(()=>{const c=coutRecette(rec,ingredients);return<div style={{flex:1,textAlign:"right",marginRight:8}}><div style={{fontSize:13,fontWeight:800,color:S.gold}}>{fmt(c.cout)}</div><div style={{fontSize:10,color:S.muted}}>{rec.prixVente?`la portion · vendu ${fmt(rec.prixVente)} · ${Math.round(c.cout*100/rec.prixVente)} %`:"la portion"}</div></div>;})()}
                   {isManager&&<div style={{display:"flex",gap:4}}><button onClick={()=>setEditRec({...rec})} style={{background:S.card3,border:`1px solid ${S.blue}`,color:S.blue,borderRadius:6,padding:"4px 8px",cursor:"pointer",fontSize:12}}>✏️</button><button onClick={()=>{if(!window.confirm("Supprimer "+rec.name+"?"))return;const nr=recipes.filter(x=>x.id!==rec.id);setRecipes(nr);saveProds(boissons,snacks,ingredients,nr,stations,photoPrice,dailyGoal,ticketNo);addAudit("SUPPR REC",rec.name);showToast("✓ Supprimé",S.red);}} style={{background:S.card3,border:`1px solid ${S.red}`,color:S.red,borderRadius:6,padding:"4px 8px",cursor:"pointer",fontSize:12}}>🗑</button></div>}
                 </div>
-                <div style={{display:"flex",flexWrap:"wrap",gap:5}}>{rec.ingredients.map((ri,i)=>{const ing=ingredients.find(x=>x.id===ri.id);return ing?<div key={i} style={{background:S.card,borderRadius:6,padding:"3px 8px",fontSize:11,color:"#ccc"}}>{fmtQ(ri.qty,ing.unit)} {ing.name}</div>:null;})}</div>
+                <div style={{display:"flex",flexWrap:"wrap",gap:5}}>{rec.ingredients.map((ri,i)=>{const ing=ingredients.find(x=>x.id===ri.id);return ing?<div key={i} style={{background:S.card,borderRadius:6,padding:"3px 8px",fontSize:11,color:S.muted}}>{fmtQ(ri.qty,ing.unit)} {ing.name}</div>:null;})}</div>
                 {(()=>{const m=coutRecette(rec,ingredients).manquants;return m.length?<div style={{fontSize:10,color:S.orange,marginTop:6}}>⚠️ Prix manquant (Stocks) : {m.join(", ")}</div>:null;})()}
               </div>
             ))}
           </div>
         ))}
-        <div style={{background:"#0d0a1a",border:`1px solid ${S.purple}`,borderRadius:12,padding:14}}>
+        <div style={{background:"#1B1530",border:`1px solid ${S.purple}`,borderRadius:12,padding:14}}>
           <div style={{fontWeight:700,color:S.purple,marginBottom:10,fontSize:13}}>🤖 Créer une recette avec l'IA</div>
           <textarea value={aiRecInput} onChange={e=>setAiRecInput(e.target.value)} placeholder={"Décrivez votre plat...\nEx: Poulet yassa mariné oignon citron moutarde"} style={{...Inp(),height:70,resize:"none",fontSize:12,padding:"10px"}}/>
           <button onClick={async()=>{if(!aiRecInput.trim())return;setAiRecLoading(true);const txt=await callAI('Réponds UNIQUEMENT en JSON valide: {"name":"...","emoji":"...","category":"...","snackId":"","ingredients":[{"id":"i1","qty":0.000}]}. Utilise les IDs: i1=Farine,i2=Lait,i3=Beurre,i4=Sucre,i5=Oeufs,i6=Confiture,i7=Nutella,i8=Poulet,i9=Fromage,i10=Thon,i11=Pain,i12=Levure. Quantités en kg par unité.',`Recette pour: "${aiRecInput}"`);try{const p=JSON.parse(txt.replace(/```json|```/g,"").trim());if(p.name){const nr=[...recipes,{...p,id:`r${uid()}`}];setRecipes(nr);saveProds(boissons,snacks,ingredients,nr,stations,photoPrice,dailyGoal,ticketNo);setAiRecInput("");showToast("✓ Recette IA ajoutée !");}}catch(e){showToast("IA: réessayez avec plus de détails",S.orange);}setAiRecLoading(false);}} disabled={aiRecLoading||!aiRecInput.trim()} style={{...Btn(S.purple,"#fff"),width:"100%",marginTop:10,fontSize:12,opacity:aiRecLoading||!aiRecInput.trim()?0.5:1}}>{aiRecLoading?"⏳ Génération...":"🤖 Générer"}</button>
@@ -760,7 +797,7 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
                 <span style={{fontSize:9,background:s.impact==="high"?S.red:s.impact==="medium"?S.gold:S.border,color:s.impact==="high"?"#fff":S.bg,padding:"2px 6px",borderRadius:10,fontWeight:700}}>{s.impact==="high"?"URGENT":s.impact==="medium"?"IMPORTANT":"INFO"}</span>
               </div>
               <div style={{fontSize:12,fontWeight:700,marginBottom:4}}>{s.title}</div>
-              <div style={{fontSize:11,color:"#ccc",lineHeight:1.5}}>{s.description}</div>
+              <div style={{fontSize:11,color:S.muted,lineHeight:1.5}}>{s.description}</div>
             </div>
           ))}
         </div>}
@@ -796,7 +833,7 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
         </div>
         <div style={Card()}><div style={{fontWeight:700,color:S.gold,marginBottom:8,fontSize:11,letterSpacing:1}}>📅 7 JOURS</div>{last7.map(d=><div key={d.ds} style={{display:"flex",justifyContent:"space-between",padding:"5px 0",borderBottom:`1px solid ${S.border}`,fontSize:12}}><span style={{color:S.muted,minWidth:36}}>{d.label}</span><div style={{display:"flex",gap:16}}><span style={{color:d.ca>0?S.green:S.muted,fontWeight:700}}>{fmt(d.ca)}</span><span style={{color:d.net>=0?S.green:S.red,fontSize:11}}>net {fmt(d.net)}</span></div></div>)}</div>
         </>}
-        <div style={Card()}><div style={{fontWeight:700,color:S.gold,marginBottom:8,fontSize:11,letterSpacing:1}}>VENTES RÉCENTES</div>{sales.length===0?<div style={{color:S.muted,fontSize:13,textAlign:"center",padding:12}}>Aucune vente</div>:[...sales].reverse().slice(0,12).map(sale=><div key={sale.id} style={{borderBottom:`1px solid ${S.border}`,paddingBottom:6,marginBottom:6}}><div style={{display:"flex",justifyContent:"space-between",fontSize:12}}><span style={{color:S.muted}}>{sale.time} <span style={{color:S.teal,fontSize:10}}>#{sale.ticketNo||"—"}</span> <span style={{color:S.blue,fontSize:10}}>({sale.by})</span> <span style={{color:(PAIEMENTS.find(m=>m.id===modePaiement(sale))||{}).c,fontSize:10,fontWeight:700}}>{nomPaiement(modePaiement(sale))}</span></span><div style={{display:"flex",gap:8,alignItems:"center"}}><span style={{fontWeight:800,color:S.green}}>{fmt(sale.total)}</span>{isManager&&<button onClick={()=>deleteSale(sale.id)} style={{background:"transparent",border:"none",color:S.red,cursor:"pointer",fontSize:13}}>🗑</button>}</div></div><div style={{fontSize:10,color:"#aaa",marginTop:2}}>{sale.items.map(i=>`${i.emoji||""}${i.name}×${i.qty}`).join(" • ")}</div></div>)}</div>
+        <div style={Card()}><div style={{fontWeight:700,color:S.gold,marginBottom:8,fontSize:11,letterSpacing:1}}>VENTES RÉCENTES</div>{sales.length===0?<div style={{color:S.muted,fontSize:13,textAlign:"center",padding:12}}>Aucune vente</div>:[...sales].reverse().slice(0,12).map(sale=><div key={sale.id} style={{borderBottom:`1px solid ${S.border}`,paddingBottom:6,marginBottom:6}}><div style={{display:"flex",justifyContent:"space-between",fontSize:12}}><span style={{color:S.muted}}>{sale.time} <span style={{color:S.teal,fontSize:10}}>#{sale.ticketNo||"—"}</span> <span style={{color:S.blue,fontSize:10}}>({sale.by})</span> <span style={{color:(PAIEMENTS.find(m=>m.id===modePaiement(sale))||{}).c,fontSize:10,fontWeight:700}}>{nomPaiement(modePaiement(sale))}</span></span><div style={{display:"flex",gap:8,alignItems:"center"}}><span style={{fontWeight:800,color:S.green}}>{fmt(sale.total)}</span>{isManager&&<button onClick={()=>deleteSale(sale.id)} style={{background:"transparent",border:"none",color:S.red,cursor:"pointer",fontSize:13}}>🗑</button>}</div></div><div style={{fontSize:10,color:S.muted,marginTop:2}}>{sale.items.map(i=>`${i.emoji||""}${i.name}×${i.qty}`).join(" • ")}</div></div>)}</div>
       </div>}
       {/* ══ VUE GLOBALE (PATRON) ══ */}
       {tab==="global"&&isPatron&&<div style={{padding:14}}>
@@ -838,7 +875,7 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
           </div>
           <div style={{...Card(S.teal),marginTop:4}}>
             <div style={{fontWeight:700,color:S.teal,fontSize:13,marginBottom:10}}>📱 VIDÉOS DE FORMATION</div>
-            <div style={{fontSize:11,color:"#aaa",lineHeight:1.7}}>
+            <div style={{fontSize:11,color:S.muted,lineHeight:1.7}}>
               Des vidéos de formation sont disponibles sur WhatsApp.<br/>
               Demandez le lien à votre patron.
             </div>
@@ -871,7 +908,7 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
               {gs.steps.map((step,i)=>(
                 <div key={i} style={{display:"flex",gap:14,marginBottom:16,padding:14,background:S.card,borderRadius:12,border:`1px solid ${S.border}`,borderLeft:`4px solid ${gs.color}`}}>
                   <div style={{fontSize:24,flexShrink:0,marginTop:2}}>{step.icon}</div>
-                  <div style={{fontSize:13,color:"#ddd",lineHeight:1.7}}>{step.text}</div>
+                  <div style={{fontSize:13,color:S.muted,lineHeight:1.7}}>{step.text}</div>
                 </div>
               ))}
               <div style={{background:`${gs.color}15`,border:`1px solid ${gs.color}`,borderRadius:12,padding:16,textAlign:"center"}}>
@@ -885,9 +922,13 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
 
       {/* ══ AUDIT ══ */}
       {tab==="audit"&&<div style={{padding:14}}>
-        {audit.map(e=><div key={e.id} style={{background:S.card,borderRadius:8,padding:"8px 12px",marginBottom:6,borderLeft:`3px solid ${e.action.includes("SUPPR")?S.red:e.action.includes("VENTE")||e.action.includes("SESSION")?S.green:e.action.includes("DÉP")?S.orange:S.border}`}}><div style={{display:"flex",justifyContent:"space-between",marginBottom:2}}><span style={{fontSize:11,fontWeight:700,color:e.action.includes("SUPPR")?S.red:S.text}}>{e.action}</span><span style={{fontSize:10,color:S.muted}}>{e.time}</span></div><div style={{display:"flex",justifyContent:"space-between"}}><span style={{fontSize:10,color:"#aaa"}}>{e.details}</span><span style={{fontSize:10,color:e.role==="patron"?S.gold:S.blue}}>{e.who}</span></div></div>)}
+        {audit.map(e=><div key={e.id} style={{background:S.card,borderRadius:8,padding:"8px 12px",marginBottom:6,borderLeft:`3px solid ${e.action.includes("SUPPR")?S.red:e.action.includes("VENTE")||e.action.includes("SESSION")?S.green:e.action.includes("DÉP")?S.orange:S.border}`}}><div style={{display:"flex",justifyContent:"space-between",marginBottom:2}}><span style={{fontSize:11,fontWeight:700,color:e.action.includes("SUPPR")?S.red:S.text}}>{e.action}</span><span style={{fontSize:10,color:S.muted}}>{e.time}</span></div><div style={{display:"flex",justifyContent:"space-between"}}><span style={{fontSize:10,color:S.muted}}>{e.details}</span><span style={{fontSize:10,color:e.role==="patron"?S.gold:S.blue}}>{e.who}</span></div></div>)}
         {audit.length===0&&<div style={{color:S.muted,fontSize:13,textAlign:"center",padding:20}}>Aucune action</div>}
       </div>}
+
+      </div>
+      {grand&&tab==="caisse"&&<PanierTicket cart={cart} total={cartTotal} ticketNo={ticketNo} user={user} updQty={updQty} vider={()=>setCart([])} encaisser={requestTicket} photoDe={photoLigne}/>}
+      </div>
 
       {/* ══ MODALS ══ */}
 
@@ -911,7 +952,7 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
         <div style={{background:S.card,borderRadius:16,padding:24,width:"100%",maxWidth:340,border:`2px solid ${S.green}`}}>
           <div style={{fontWeight:800,fontSize:15,color:S.green,marginBottom:4}}>🍳 Production</div>
           <div style={{fontSize:13,color:S.muted,marginBottom:12}}>{prodModal.emoji} {prodModal.name}</div>
-          {(() => {const rec=recipes.find(r=>r.snackId===prodModal.id);return rec?<div style={{background:S.card2,borderRadius:8,padding:10,marginBottom:12,fontSize:11,color:"#aaa"}}>{rec.ingredients.map(ri=>{const ing=ingredients.find(i=>i.id===ri.id);return ing?<div key={ri.id}>{ing.emoji} {fmtQ(ri.qty,ing.unit)} {ing.name} (dispo: {fmtQ(ingRem(ing.id),ing.unit)})</div>:null;})}</div>:null;})()}
+          {(() => {const rec=recipes.find(r=>r.snackId===prodModal.id);return rec?<div style={{background:S.card2,borderRadius:8,padding:10,marginBottom:12,fontSize:11,color:S.muted}}>{rec.ingredients.map(ri=>{const ing=ingredients.find(i=>i.id===ri.id);return ing?<div key={ri.id}>{ing.emoji} {fmtQ(ri.qty,ing.unit)} {ing.name} (dispo: {fmtQ(ingRem(ing.id),ing.unit)})</div>:null;})}</div>:null;})()}
           <input type="number" value={prodQtyVal} placeholder="Quantité à fabriquer" autoFocus onChange={e=>setProdQtyVal(e.target.value)} style={Inp()}/>
           <div style={{display:"flex",gap:10,marginTop:16}}><button onClick={()=>setProdModal(null)} style={{background:S.card2,border:`1px solid ${S.border}`,color:S.muted,borderRadius:8,padding:"10px",cursor:"pointer",fontSize:13,flex:1}}>Annuler</button><button onClick={recordProduction} style={{...Btn(S.green),flex:1}}>✓ Confirmer</button></div>
         </div>
@@ -1155,8 +1196,8 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
       {cashModal&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.92)",display:"flex",alignItems:"flex-start",justifyContent:"center",zIndex:200,padding:16,overflowY:"auto"}}>
         <div style={{background:S.card,borderRadius:16,padding:20,width:"100%",maxWidth:380,border:`2px solid ${S.orange}`,marginTop:20}}>
           <div style={{fontWeight:800,fontSize:16,color:S.orange,marginBottom:16}}>💵 CLÔTURE DE CAISSE</div>
-          {BILLETS.map(b=><div key={b} style={{display:"flex",alignItems:"center",gap:12,marginBottom:10}}><div style={{width:80,fontSize:13,fontWeight:700,color:S.gold}}>{b.toLocaleString()} F</div><input type="number" value={cashCount[b]??""} placeholder="0" onChange={e=>setCashCount(p=>({...p,[b]:Number(e.target.value)||0}))} style={{...Inp("80px"),padding:"7px 10px",fontSize:13,textAlign:"center"}}/><div style={{fontSize:12,color:"#aaa",flex:1,textAlign:"right"}}>{fmt((cashCount[b]||0)*b)}</div></div>)}
-          <div style={{borderTop:`2px solid ${S.border}`,marginTop:14,paddingTop:14}}><div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}><span>Caisse comptée</span><span style={{fontSize:16,fontWeight:800,color:S.gold}}>{fmt(cashTotal)}</span></div><div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}><span>CA système</span><span style={{fontSize:16,fontWeight:800,color:S.blue}}>{fmt(totalCA)}</span></div>{parPaiement.wave>0&&<div style={{display:"flex",justifyContent:"space-between",marginBottom:4,fontSize:12,color:"#aaa"}}><span>dont Wave (pas dans la caisse)</span><span>− {fmt(parPaiement.wave)}</span></div>}{parPaiement.orange>0&&<div style={{display:"flex",justifyContent:"space-between",marginBottom:4,fontSize:12,color:"#aaa"}}><span>dont Orange Money (pas dans la caisse)</span><span>− {fmt(parPaiement.orange)}</span></div>}<div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}><span>Espèces attendues</span><span style={{fontSize:16,fontWeight:800,color:S.green}}>{fmt(especesAttendues)}</span></div><div style={{display:"flex",justifyContent:"space-between",padding:"10px 0",borderTop:`1px solid ${S.border}`}}><span style={{fontWeight:700}}>Écart</span><span style={{fontSize:18,fontWeight:800,color:cashDiff>=0?S.green:S.red}}>{cashDiff>=0?"+":""}{fmt(cashDiff)}</span></div>{cashDiff<0&&<div style={{background:"#1a0000",borderRadius:8,padding:"8px",fontSize:12,color:S.red,fontWeight:700,marginBottom:10}}>⚠️ MANQUE {fmt(Math.abs(cashDiff))} — Audit enregistré</div>}</div>
+          {BILLETS.map(b=><div key={b} style={{display:"flex",alignItems:"center",gap:12,marginBottom:10}}><div style={{width:80,fontSize:13,fontWeight:700,color:S.gold}}>{b.toLocaleString()} F</div><input type="number" value={cashCount[b]??""} placeholder="0" onChange={e=>setCashCount(p=>({...p,[b]:Number(e.target.value)||0}))} style={{...Inp("80px"),padding:"7px 10px",fontSize:13,textAlign:"center"}}/><div style={{fontSize:12,color:S.muted,flex:1,textAlign:"right"}}>{fmt((cashCount[b]||0)*b)}</div></div>)}
+          <div style={{borderTop:`2px solid ${S.border}`,marginTop:14,paddingTop:14}}><div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}><span>Caisse comptée</span><span style={{fontSize:16,fontWeight:800,color:S.gold}}>{fmt(cashTotal)}</span></div><div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}><span>CA système</span><span style={{fontSize:16,fontWeight:800,color:S.blue}}>{fmt(totalCA)}</span></div>{parPaiement.wave>0&&<div style={{display:"flex",justifyContent:"space-between",marginBottom:4,fontSize:12,color:S.muted}}><span>dont Wave (pas dans la caisse)</span><span>− {fmt(parPaiement.wave)}</span></div>}{parPaiement.orange>0&&<div style={{display:"flex",justifyContent:"space-between",marginBottom:4,fontSize:12,color:S.muted}}><span>dont Orange Money (pas dans la caisse)</span><span>− {fmt(parPaiement.orange)}</span></div>}<div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}><span>Espèces attendues</span><span style={{fontSize:16,fontWeight:800,color:S.green}}>{fmt(especesAttendues)}</span></div><div style={{display:"flex",justifyContent:"space-between",padding:"10px 0",borderTop:`1px solid ${S.border}`}}><span style={{fontWeight:700}}>Écart</span><span style={{fontSize:18,fontWeight:800,color:cashDiff>=0?S.green:S.red}}>{cashDiff>=0?"+":""}{fmt(cashDiff)}</span></div>{cashDiff<0&&<div style={{background:"#2E1412",borderRadius:8,padding:"8px",fontSize:12,color:S.red,fontWeight:700,marginBottom:10}}>⚠️ MANQUE {fmt(Math.abs(cashDiff))} — Audit enregistré</div>}</div>
           <div style={{display:"flex",gap:10,marginTop:8}}><button onClick={()=>setCashModal(false)} style={{background:S.card2,border:`1px solid ${S.border}`,color:S.muted,borderRadius:8,padding:"10px",cursor:"pointer",fontSize:13,flex:1}}>Annuler</button><button onClick={()=>{addAudit("CLOTURE CAISSE",`Comptée:${fmt(cashTotal)} Espèces attendues:${fmt(especesAttendues)} Wave:${fmt(parPaiement.wave)} Orange:${fmt(parPaiement.orange)} Écart:${fmt(cashDiff)}`);setCashModal(false);showToast(cashDiff>=0?"✓ Caisse OK":"⚠️ Écart noté",cashDiff>=0?S.green:S.red);}} style={{...Btn(cashDiff>=0?S.green:S.orange),flex:1}}>✓ Valider</button></div>
         </div>
       </div>}
@@ -1165,7 +1206,7 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
       {whatsModal&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.92)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:200,padding:16}}>
         <div style={{background:S.card,borderRadius:16,padding:20,width:"100%",maxWidth:400,border:`2px solid #25D366`}}>
           <div style={{fontWeight:800,fontSize:15,color:"#25D366",marginBottom:12}}>📱 RAPPORT WHATSAPP</div>
-          <div style={{background:S.card2,borderRadius:10,padding:14,fontSize:11,color:"#ccc",lineHeight:1.8,maxHeight:280,overflowY:"auto",whiteSpace:"pre-wrap",fontFamily:"monospace"}}>
+          <div style={{background:S.card2,borderRadius:10,padding:14,fontSize:11,color:S.muted,lineHeight:1.8,maxHeight:280,overflowY:"auto",whiteSpace:"pre-wrap",fontFamily:"monospace"}}>
             {`📊 ${currentStore.name}\n${new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"})}\n\n💰 CA: ${fmt(totalCA)} | Net: ${fmt(netProfit)}\n🎯 Objectif: ${goalPct}%\n\n🥞 Food: ${fmt(totalFood)} (${sales.filter(s=>s.total>montantJeu(s)).length} ventes)\n🎮 Gaming: ${fmt(totalGaming)} (${doneSess.length} sessions)\n💳 Espèces ${fmt(parPaiement.especes)} | Wave ${fmt(parPaiement.wave)} | Orange Money ${fmt(parPaiement.orange)}\n🎫 Tickets émis: ${ticketNo-1001}\n💸 Dépenses: ${fmt(totalExpenses)}\n\n${top5.length?`⭐ Top:\n${top5.map(p=>`• ${p.emoji}${p.name}: ${p.sold}×`).join("\n")}\n\n`:""}${lossAlerts.length?`🚨 PERTES:\n${lossAlerts.map(p=>`• ${p.emoji}${p.name}: ${lossQty(p.id)} manquant(s) = ${fmt(lossQty(p.id)*p.price)}`).join("\n")}\n\n`:"✅ Stock OK\n\n"}🔒 ${timeStr()} — ${user.name}`}
           </div>
           <div style={{display:"flex",gap:10,marginTop:14}}><button onClick={()=>setWhatsModal(false)} style={{background:S.card2,border:`1px solid ${S.border}`,color:S.muted,borderRadius:8,padding:"10px",cursor:"pointer",fontSize:13,flex:1}}>Fermer</button><button onClick={()=>{try{navigator.clipboard.writeText(`📊 ${currentStore.name}\n${new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"})}\n\n💰 CA: ${fmt(totalCA)} | Net: ${fmt(netProfit)}\n🎯 ${goalPct}%\n\nFood: ${fmt(totalFood)} | Gaming: ${fmt(totalGaming)}\n🎫 ${ticketNo-1001} tickets\nDépenses: ${fmt(totalExpenses)}\n\n${lossAlerts.length?`🚨 PERTES: ${lossAlerts.map(p=>`${p.name}: ${lossQty(p.id)} manquant(s)`).join(", ")}\n`:"✅ Stock OK\n"}\n🔒 ${timeStr()} — ${user.name}`);}catch(e){}showToast("✓ Copié","#25D366");}} style={{...Btn("#25D366"),flex:1}}>📋 Copier</button></div>

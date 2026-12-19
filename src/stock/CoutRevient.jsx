@@ -228,7 +228,7 @@ export default function CoutRevient({ S, Card, fmt, ingredients, recipes, onSave
         {changes.length > 0 && (
           <div style={{ ...Card(S.gold), position: "sticky", bottom: 70 }}>
             <div style={{ fontSize: 12, fontWeight: 700, color: S.gold }}>{changes.length} prix changé{changes.length > 1 ? "s" : ""} · {touches.length} produit{touches.length > 1 ? "s" : ""} recalculé{touches.length > 1 ? "s" : ""}</div>
-            <div style={{ fontSize: 10, color: "#ccc", marginTop: 4, maxHeight: 90, overflow: "auto" }}>{touches.map((l) => { const k = avant.find((x) => x.id === l.id); return `${l.nom} : ${fmt(k.cout || 0)} → ${fmt(l.cout || 0)}`; }).join(" · ")}</div>
+            <div style={{ fontSize: 10, color: S.muted, marginTop: 4, maxHeight: 90, overflow: "auto" }}>{touches.map((l) => { const k = avant.find((x) => x.id === l.id); return `${l.nom} : ${fmt(k.cout || 0)} → ${fmt(l.cout || 0)}`; }).join(" · ")}</div>
             <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
               <button onClick={() => setPrixAchat({})} style={{ ...bouton(S.muted), flex: 1 }}>Annuler</button>
               <button onClick={() => { onSave(ni, recipes, "prix " + changes.map((id) => ingredients.find((x) => x.id === id).name).join(", ")); setPrixAchat({}); }} style={{ ...bouton(S.green, true), flex: 2 }}>✓ Enregistrer les prix</button>
@@ -249,7 +249,7 @@ export default function CoutRevient({ S, Card, fmt, ingredients, recipes, onSave
     <div style={{ padding: 14 }}>
       <div style={Card(S.gold)}>
         <div style={{ fontSize: 15, fontWeight: 800, color: S.gold, marginBottom: 6 }}>💰 Coût de revient</div>
-        <div style={{ fontSize: 12, color: "#ccc", lineHeight: 1.5 }}>
+        <div style={{ fontSize: 12, color: S.muted, lineHeight: 1.5 }}>
           Pour chaque produit : le prix de vente, ce qu'il nous coûte et ce qu'il nous reste (la marge).
           Le pourcentage est la part du prix de vente qui part dans les ingrédients : plus il est bas, plus le produit est rentable.
         </div>

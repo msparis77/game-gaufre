@@ -54,7 +54,7 @@ export default function Club({ S, Btn, Inp, Card, showToast }) {
         <div style={{ fontSize: 15, fontWeight: 800, color: S.gold }}>📣 Club Arena</div>
         <div style={{ fontSize: 26, fontWeight: 900, color: S.green }}>{membres.length}</div>
       </div>
-      <div style={{ fontSize: 12, color: "#ccc", lineHeight: 1.5 }}>
+      <div style={{ fontSize: 12, color: S.muted, lineHeight: 1.5 }}>
         Inscrits avec le QR du Club ({semaine} cette semaine). Ils ont accepté de recevoir vos offres sur WhatsApp.
         Lien du QR : <b style={{ color: S.text }}>{LIEN_CLUB}</b>
       </div>
