@@ -8,6 +8,7 @@ import { sortiesVentesMenu, topVentes } from "./stock/sortiesVentes.js";
 import { useMenuSite } from "./enligne/menuSite.js";
 import { useGrandEcran, NavLaterale, EnTeteGrand, ChipsRubriques, PanierTicket, EcranCode, decoupeMonnaie, billetsProposes } from "./caisse/CaisseTactile.jsx";
 import { PHOTOS } from "../arena-commande/src/shared/photos.js";
+import { imprimerTicketVente, imprimerResumeJour, imprimerTest, ouvrirTiroir, modeImpression, reglerModeImpression, tiroirAuto, reglerTiroirAuto, accentsActifs, reglerAccents } from "./impression/imprimante.js";
 const photoLigne=l=>{const id=String(l.id||"");return id.startsWith("menu:")?(PHOTOS[id.slice(5).split("|")[0]]||""):"";};
 const CommandesEnLigne = lazy(() => import("./enligne/CommandesEnLigne.jsx"));
 const MenuCaisse=lazy(()=>import("./enligne/MenuCaisse.jsx"));
@@ -96,18 +97,7 @@ function Ticket({items,total,storeName,employeeName,ticketNo,onPrint,onCancel,on
   const pret=!!pay&&!manque;
   const printTicket=()=>{
     if(!pret)return;
-    const w=window.open("","_blank","width=300,height=600");
-    w.document.write(`<html><head><title>Ticket</title><style>body{font-family:monospace;font-size:12px;width:250px;margin:0;padding:8px;}h2{text-align:center;font-size:14px;margin:4px 0;}hr{border-top:1px dashed #000;}td{padding:2px 0;}.r{text-align:right;}.total{font-weight:bold;font-size:14px;}</style></head><body>
-    <h2>🎮 GAME & GAUFRE</h2><p style="text-align:center;font-size:10px;margin:2px;">${storeName}</p><hr/>
-    <p style="font-size:10px;margin:2px;">Ticket #${ticketNo} | ${new Date().toLocaleDateString("fr-FR")} ${new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})}</p>
-    <p style="font-size:10px;margin:2px;">Employé: ${employeeName}</p><hr/>
-    <table width="100%">${items.map(i=>`<tr><td>${i.emoji||""}${i.name} ×${i.qty}</td><td class="r">${Number(i.price*i.qty).toLocaleString("fr-FR")} F</td></tr>`).join("")}</table><hr/>
-    <table width="100%"><tr><td class="total">TOTAL</td><td class="r total">${Number(total).toLocaleString("fr-FR")} F</td></tr></table>
-    <p style="font-size:11px;margin:4px 0;">Paiement : ${nomPaiement(pay).replace(/^\S+ /,"")}</p>${pay==="especes"&&recu>total?`<p style="font-size:11px;margin:2px 0;">Reçu : ${Number(recu).toLocaleString("fr-FR")} F — Rendu : ${Number(recu-total).toLocaleString("fr-FR")} F</p>`:""}<hr/>
-    <p style="text-align:center;font-size:10px;margin:4px;">Merci pour votre visite ! 😊</p>
-    <p style="text-align:center;font-size:9px;margin:2px;">Game & Gaufre — Limamoulaye, Guédiawaye</p>
-    </body></html>`);
-    w.document.close();w.focus();w.print();w.close();
+    imprimerTicketVente({boutique:storeName,ticketNo,employe:employeeName,lignes:items,total,paiement:pay,recu});
     onPrint(pay);
   };
   const carte=(m)=>{const on=pay===m.id;const ic=m.id==="wave"?<span style={{display:"inline-flex",width:46,height:46,borderRadius:13,background:"#1DC8F2",color:"#fff",fontSize:24,fontWeight:900,alignItems:"center",justifyContent:"center"}}>W</span>:m.id==="orange"?<span style={{display:"inline-flex",width:46,height:46,borderRadius:13,background:"#FF7900",color:"#fff",fontSize:17,fontWeight:900,alignItems:"center",justifyContent:"center"}}>OM</span>:<span style={{fontSize:38}}>💵</span>;
@@ -321,6 +311,15 @@ export default function App(){
   const ajouterLigne=l=>{touch();setCart(prev=>prev.find(i=>i.id===l.id)?prev.map(i=>i.id===l.id?{...i,qty:i.qty+1}:i):[...prev,{...l,qty:1}]);};
   const updQty=(id,d)=>{touch();setCart(prev=>prev.map(i=>i.id===id?{...i,qty:Math.max(0,i.qty+d)}:i).filter(i=>i.qty>0));};
   const cartTotal=cart.reduce((s,i)=>s+i.price*i.qty,0);
+  // 🖨️ Résumé du jour imprimé (clôture) : total, paiements, détail par produit et par employé.
+  const [, setImprMaj]=useState(0);
+  const imprimerResume=()=>{
+    const prod={},emp={};
+    sales.forEach(v=>{(v.items||[]).forEach(i=>{const n=String(i.name||"").replace(/^🌐 /,"");const p=prod[n]||(prod[n]=[n,0,0]);p[1]+=i.qty||1;p[2]+=(i.price||0)*(i.qty||1);});const e=emp[v.by||"?"]||(emp[v.by||"?"]=[v.by||"?",0,0]);e[1]++;e[2]+=v.total||0;});
+    if(photoCount>0)prod["Photocopies"]=["Photocopies",photoCount,photoCount*photoPrice];
+    imprimerResumeJour({boutique:currentStore.name,date:new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}),ca:totalCA,parPaiement,produits:Object.values(prod).sort((a,b)=>b[2]-a[2]),employes:Object.values(emp).sort((a,b)=>b[2]-a[2]),nbVentes:sales.length,gaming:totalGaming});
+    addAudit("RÉSUMÉ IMPRIMÉ",fmt(totalCA));
+  };
   const requestTicket=()=>{if(!cart.length)return;setPendingTicket({items:[...cart],total:cartTotal});};
   const confirmSaleAfterPrint=async(pay="especes")=>{
     if(!pendingTicket)return;
@@ -818,6 +817,20 @@ RÈGLES COÛTS: coût de revient = somme (quantité × prix d'achat). Cible : co
       {/* ══ BILAN ══ */}
       {tab==="historique"&&isManager&&<Suspense fallback={<div style={{padding:14,color:S.muted}}>Chargement…</div>}><HistoriqueVentes S={S} Card={Card} Btn={Btn} Inp={Inp} fmt={fmt} boutique={currentStore.id} paiements={PAIEMENTS} aujourdhui={todayStr()} isPatron={isPatron} lireJour={fbGet}/></Suspense>}
       {tab==="bilan"&&<div style={{padding:14}}>
+        <div style={{...Card(S.gold)}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+            <div style={{fontWeight:800,fontSize:15}}>🖨️ Imprimante de cet appareil</div>
+            <div style={{display:"flex",gap:6}}>{[["rawbt","Z100 (RawBT)"],["navigateur","Ordinateur"]].map(([m,l])=><button key={m} onClick={()=>{reglerModeImpression(m);setImprMaj(x=>x+1);}} style={{...Btn(modeImpression()===m?S.gold:S.card2,modeImpression()===m?S.bg:S.text),fontSize:13}}>{l}</button>)}</div>
+          </div>
+          {modeImpression()==="rawbt"&&<div style={{fontSize:12,color:S.muted,marginTop:8,lineHeight:1.5}}>Les tickets partent vers l'appli <b style={{color:S.text}}>RawBT</b>, qui imprime sur l'imprimante du Z100.
+            <label style={{display:"flex",alignItems:"center",gap:8,marginTop:6,color:S.text}}><input type="checkbox" checked={tiroirAuto()} onChange={e=>{reglerTiroirAuto(e.target.checked);setImprMaj(x=>x+1);}}/> Ouvrir le tiroir-caisse à chaque paiement en espèces</label>
+            <label style={{display:"flex",alignItems:"center",gap:8,marginTop:4,color:S.text}}><input type="checkbox" checked={accentsActifs()} onChange={e=>{reglerAccents(e.target.checked);setImprMaj(x=>x+1);}}/> Imprimer les accents (décoche si « é » sort mal)</label></div>}
+          <div style={{display:"flex",gap:8,marginTop:10,flexWrap:"wrap"}}>
+            <button onClick={()=>imprimerTest()} style={{...Btn(S.card2,S.text),flex:1,fontSize:13,border:`1px solid ${S.border}`}}>🧾 Ticket de test</button>
+            <button onClick={imprimerResume} style={{...Btn(S.gold),flex:2,fontSize:13}}>🖨️ Imprimer le résumé du jour</button>
+            {modeImpression()==="rawbt"&&<button onClick={()=>requirePatron(()=>{ouvrirTiroir();addAudit("TIROIR","ouverture manuelle");})} style={{...Btn(S.card2,S.text),flex:1,fontSize:13,border:`1px solid ${S.border}`}}>💰 Ouvrir le tiroir</button>}
+          </div>
+        </div>
         <div style={{display:"flex",gap:8,marginBottom:14,flexWrap:"wrap"}}>
           <button onClick={()=>setCashModal(true)} style={{...Btn(S.orange),flex:1,fontSize:12}}>💵 Clôturer</button>
           <button onClick={()=>setWhatsModal(true)} style={{...Btn("#25D366"),flex:1,fontSize:12}}>📱 WhatsApp</button>

@@ -6,6 +6,7 @@
 import { collection, query, where, orderBy, onSnapshot, doc, getDoc, runTransaction, updateDoc, serverTimestamp, Timestamp } from "firebase/firestore";
 import { db, surConnexion, firebaseConfigure } from "./firebaseCaisse.js";
 import { hhmm } from "../../arena-commande/src/shared/creneaux.js";
+import { modeImpression, imprimerTicketCommande } from "../impression/imprimante.js";
 import { CARTE_BOISSONS, CATEGORIES_CREPES, CARTE_CREPES, SANDWICHS_AJOUTES, CATEGORIES_POULET, CARTE_POULET, ACCOMPAGNEMENTS, CATEGORIE_PETIT_DEJ, CARTE_PETIT_DEJ, CATEGORIES_FAST_FOOD, CARTE_FAST_FOOD, BOISSONS_RETIREES, CARTES_DECEMBRE, NESCAFES } from "../../arena-commande/src/shared/menuDepart.js";
 
 export const PRINT_BRIDGE_URL = (import.meta.env.VITE_PRINT_BRIDGE_URL || "http://localhost:3001").replace(/\/+$/, "");
@@ -86,6 +87,8 @@ function donneesTicket(c) {
 }
 
 async function envoyerAuBridge(c) {
+  // Z100 (Android) : ticket cuisine sur l'imprimante intégrée, via RawBT.
+  if (modeImpression() === "rawbt") { if (!imprimerTicketCommande(donneesTicket(c))) throw new Error("RawBT"); return; }
   const r = await fetch(PRINT_BRIDGE_URL + "/print", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -119,7 +122,7 @@ export async function imprimer(c, { force = false } = {}) {
     etat.derniereImpression = `✓ Ticket ${c.code} imprimé`;
   } catch (e) {
     echecs.set(c.id, Date.now());
-    etat.derniereImpression = `❌ Ticket ${c.code} non imprimé (print bridge injoignable ?)`;
+    etat.derniereImpression = `❌ Ticket ${c.code} non imprimé (${modeImpression() === "rawbt" ? "RawBT" : "print bridge"} injoignable ?)`;
     // On libère la commande pour pouvoir réessayer
     updateDoc(doc(db, "commandes_en_ligne", c.id), { imprimeAt: null, imprimePar: "" }).catch(() => {});
   } finally {
@@ -199,6 +202,12 @@ export function bonLivreurNavigateur(c) {
 }
 // Imprime le bon via le print bridge ; si l'imprimante ne répond pas, fenêtre du navigateur.
 export async function imprimerBonLivraison(c) {
+  if (modeImpression() === "rawbt") {
+    const t = donneesBonLivraison(c);
+    imprimerTicketCommande(t, { titre: "BON DE LIVRAISON", lignesEnPlus: t.codeRetrait ? ["", "Code secret à demander au client : " + t.codeRetrait] : [] });
+    etat.derniereImpression = `✓ Bon de livraison ${c.code} envoyé à l'imprimante`;
+    prevenir(); return;
+  }
   try {
     const r = await fetch(PRINT_BRIDGE_URL + "/print", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(donneesBonLivraison(c)) });
     if (!r.ok) throw new Error();
